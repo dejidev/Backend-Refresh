@@ -87,7 +87,7 @@ Response:
 
 - Passwords must be **8 to 72 characters**.
 - Emails are saved in lowercase.
-- Login, register and password reset allow **10 tries per 15 minutes**.
+- Login, register and password reset allow **10 tries per 15 minutes** in production (100 in development).
 
 ---
 
@@ -101,6 +101,37 @@ Response:
    ```
 4. Tokens last **7 days**. Changing your password logs you out on all other devices.
 
+## Roles (USER and ADMIN)
+
+Everyone signs up as a **USER**. Only an **ADMIN** can make someone else an admin.
+
+**Make your first admin.** Register normally, then run:
+
+```bash
+npm run set-role -- you@example.com ADMIN
+```
+
+**Admin-only routes** (🛡️ = must be logged in as ADMIN):
+
+| What it does          | Method & URL              | Send this                      |
+| --------------------- | ------------------------- | ------------------------------ |
+| List users 🛡️         | `GET /users?page=1&limit=20&role=ADMIN` | nothing          |
+| Get one user 🛡️       | `GET /users/:id`          | nothing                        |
+| Change a user's role 🛡️ | `PATCH /users/:id/role` | `role` (`USER` or `ADMIN`)     |
+| Delete a user 🛡️      | `DELETE /users/:id`       | nothing                        |
+
+- Not logged in → `401`. Logged in but not an admin → `403`.
+- Admins can't change their own role or delete themselves, so you can't lock yourself out.
+- Role changes take effect **immediately**, with no need to log in again.
+
+**Make any route admin-only** with `authorize`:
+
+```js
+import { protect, authorize } from '../middleware/authMiddleware.js';
+
+router.delete('/movies/:id', protect, authorize('ADMIN'), deleteMovie);
+```
+
 ## How "forgot password" works
 
 1. Send your email to `/auth/forgot-password`.
@@ -111,7 +142,20 @@ Response:
 
 ---
 
-## Testing with Postman or Thunder Client
+## Testing with Requestly (or Postman)
+
+The [requestly/](requestly/) folder has every endpoint ready to import:
+
+- `Backend-Refresh.postman_collection.json`: 22 requests in 3 folders (Auth, Admin, Should fail)
+- `Backend-Refresh-Local.postman_environment.json`: the variables (`baseUrl`, `email`, `token`, …)
+
+1. In Requestly, open **API Client → Import → Postman**, and select **both** files.
+2. Select the **Backend Refresh - Local** environment.
+3. Run **Register** first. It creates a fresh user and saves the `token` automatically.
+4. For the **Admin** folder, run `npm run set-role -- <email> ADMIN` and put that email and password in `adminEmail` / `adminPassword`.
+5. For **Reset password**, copy the token from the reset link in the server terminal into `resetToken`.
+
+## Testing by hand
 
 1. Pick the method (for example **POST**) and URL (for example `http://localhost:5001/auth/register`).
 2. Open **Body**, choose **raw**, and set the type to **JSON**.
@@ -167,7 +211,7 @@ Then try again. (To undo: `netsh interface ipv6 set prefixpolicy ::ffff:0:0/96 3
 Free Neon databases go to sleep when idle. The first connection wakes it up, which can take a few seconds.
 
 **"Too many attempts"**
-You hit the limit of 10 tries in 15 minutes. Wait, or restart the server to reset it.
+You hit the limit of tries per 15 minutes (10 in production, 100 in development). Wait, or restart the server to reset it.
 
 ---
 
@@ -198,8 +242,75 @@ router.post('/movies', protect, (req, res) => {
 });
 ```
 
-## Next steps
+## Project scope
 
-- [ ] Add a `Movie` table and movie routes
-- [ ] Email verification on sign-up
-- [ ] Automated tests
+**Goal:** a **Movie Watchlist API**. People sign up, browse movies, and keep a personal list of movies they want to watch, are watching, or have finished, with their own rating.
+
+It's a practice project, so each phase teaches one core backend skill.
+
+**In scope:** the API (backend) only.
+**Out of scope (for now):** a frontend website, payments, file uploads, real-time features.
+
+---
+
+## Roadmap
+
+### Phase 1: Accounts ✅
+*Learn: hashing passwords, tokens, middleware*
+
+- [x] Register, log in, log out
+- [x] Get my account
+- [x] Forgot / reset / change password
+- [x] Input checks and rate limiting
+
+### Phase 2: Movies
+*Learn: database tables, CRUD (create, read, update, delete), user roles*
+
+- [ ] Add a `Movie` table: title, description, release year, genre, runtime, poster URL
+- [x] Add a `role` to users: `USER` or `ADMIN`
+- [ ] `GET /movies`: list all movies
+- [ ] `GET /movies/:id`: get one movie
+- [ ] `POST /movies`, `PATCH /movies/:id`, `DELETE /movies/:id`: admins only
+- [ ] A seed script that fills the database with ~20 sample movies
+
+### Phase 3: Search and pages
+*Learn: query parameters, filtering, pagination*
+
+- [ ] Pages: `GET /movies?page=2&limit=10`
+- [ ] Search by title: `GET /movies?search=batman`
+- [ ] Filter: `GET /movies?genre=Drama&year=2020`
+- [ ] Sort: `GET /movies?sort=year`
+
+### Phase 4: Watchlist
+*Learn: relations between tables*
+
+- [ ] Add a `WatchlistItem` table linking a user to a movie, with a status (`PLANNED`, `WATCHING`, `COMPLETED`), a rating (1–10) and notes
+- [ ] `GET /watchlist`: my list (filter by status)
+- [ ] `POST /watchlist`: add a movie (no duplicates)
+- [ ] `PATCH /watchlist/:id`: change status, rating or notes
+- [ ] `DELETE /watchlist/:id`: remove a movie
+- [ ] Users can only see and change their own list
+- [ ] Show each movie's average rating in `GET /movies/:id`
+
+### Phase 5: Make it solid
+*Learn: testing, security, documentation*
+
+- [ ] Automated tests with Vitest + Supertest (start with auth and watchlist)
+- [ ] Security headers (`helmet`) and CORS for a future frontend
+- [ ] API documentation page (Swagger)
+- [ ] Email verification on sign-up (optional)
+
+### Phase 6: Go live
+*Learn: deployment, CI*
+
+- [ ] Deploy to Render or Railway, using Neon for the database
+- [ ] Run `prisma migrate deploy` on each deploy
+- [ ] GitHub Actions: run tests on every push
+- [ ] Add the live URL to this README
+
+### Ideas for later
+
+- Reviews that other users can read
+- Pull movie data automatically from a public movie API
+- Follow friends and see their watchlists
+- A frontend (React or Next.js) that uses this API

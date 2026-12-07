@@ -26,7 +26,7 @@ const protect = async (req, res, next) => {
 
   const user = await prisma.user.findUnique({
     where: { id: decoded.id },
-    select: { id: true, email: true, name: true, createdAt: true, passwordChangedAt: true },
+    select: { id: true, email: true, name: true, role: true, createdAt: true, passwordChangedAt: true },
   });
 
   if (!user) {
@@ -43,4 +43,19 @@ const protect = async (req, res, next) => {
   next();
 };
 
-export { protect };
+// Allows only users whose role is in the list. Use after protect:
+//   router.delete('/:id', protect, authorize('ADMIN'), handler)
+// The role is read fresh from the database in protect, so role changes apply immediately.
+const authorize = (...allowedRoles) => (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ message: 'Not authenticated' });
+  }
+
+  if (!allowedRoles.includes(req.user.role)) {
+    return res.status(403).json({ message: 'You do not have permission to do this' });
+  }
+
+  next();
+};
+
+export { protect, authorize };

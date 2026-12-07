@@ -7,6 +7,8 @@ const password = z
   .min(8, 'Password must be at least 8 characters')
   .max(72, 'Password must be at most 72 characters'); // bcrypt only uses the first 72 bytes
 
+// Unknown fields are stripped, so a "role" sent to /register is ignored.
+// Everyone signs up as USER; only an admin can change roles.
 const registerSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   email,

@@ -21,10 +21,11 @@ import {
 
 const router = express.Router();
 
-// Slow down brute-force attempts on sensitive endpoints
+// Slow down brute-force attempts on sensitive endpoints.
+// Strict in production; relaxed elsewhere so you can run the whole test collection repeatedly.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 10,
+  limit: process.env.NODE_ENV === 'production' ? 10 : 100,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { message: 'Too many attempts. Please try again later' },

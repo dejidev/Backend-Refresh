@@ -4,6 +4,7 @@ import cookieParser from 'cookie-parser';
 import { connectDB, disconnectDB } from './config/db.js';
 
 import authRoutes from './routes/authRoutes.js';
+import userRoutes from './routes/userRoutes.js';
 import movieRoutes from './routes/movieRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
@@ -31,6 +32,7 @@ app.get('/', (req, res) => {
 });
 
 app.use('/auth', authRoutes);
+app.use('/users', userRoutes);
 app.use('/movies', movieRoutes);
 
 app.use(notFound);

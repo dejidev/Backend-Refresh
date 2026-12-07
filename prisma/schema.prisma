@@ -12,11 +12,17 @@ datasource db {
   provider = "postgresql"
 }
 
+enum Role {
+  USER
+  ADMIN
+}
+
 model User {
   id        String   @id @default(uuid())
   email     String   @unique
   name      String?
   password  String
+  role      Role     @default(USER)
 
   // Password reset: only a SHA-256 hash of the emailed token is stored
   passwordResetToken   String?   @unique
