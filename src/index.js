@@ -6,6 +6,9 @@ import { connectDB, disconnectDB } from './config/db.js';
 import authRoutes from './routes/authRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import movieRoutes from './routes/movieRoutes.js';
+import meRoutes from './routes/meRoutes.js';
+import trendingRoutes from './routes/trendingRoutes.js';
+import commentRoutes from './routes/commentRoutes.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 
 if (!process.env.JWT_SECRET) {
@@ -34,6 +37,9 @@ app.get('/', (req, res) => {
 app.use('/auth', authRoutes);
 app.use('/users', userRoutes);
 app.use('/movies', movieRoutes);
+app.use('/me', meRoutes);
+app.use('/trending', trendingRoutes);
+app.use('/comments', commentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

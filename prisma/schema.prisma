@@ -38,6 +38,10 @@ model User {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  movies       UserMovie[] // this user's watched / recommend / watchlist entries
+  comments     Comment[]
+  commentLikes CommentLike[]
 }
 
 // A movie we've saved from TMDB. We keep our own copy so we can attach
@@ -65,5 +69,80 @@ model Movie {
   detailsFetchedAt DateTime?
 
   createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt // also tells us when we last refreshed it from TMDB
+  updatedAt DateTime @updatedAt
+
+  users    UserMovie[] // what our users did with this movie
+  comments Comment[]
+}
+
+enum Recommendation {
+  UP // 👍
+  DOWN // 👎
+}
+
+// One user's relationship with one movie: watched it? 👍/👎? on their watchlist?
+// A row only exists while at least one of those is set.
+model UserMovie {
+  id String @id @default(uuid())
+
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movieId String
+  movie   Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  watched     Boolean         @default(false)
+  recommend   Recommendation? // null = no opinion given
+  inWatchlist Boolean         @default(false)
+
+  // When each thing happened; "Trending here" (Phase 5) counts this week's activity
+  watchedAt     DateTime?
+  recommendedAt DateTime?
+  watchlistedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, movieId]) // one row per user per movie
+  @@index([movieId]) // fast counts for a movie's stats
+}
+
+// A comment on a movie, or a reply to one (parentId set). Replies are one level deep:
+// a reply's parent is always a top-level comment.
+model Comment {
+  id        String  @id @default(uuid())
+  text      String
+  isSpoiler Boolean @default(false) // the frontend hides the text until clicked
+
+  userId  String
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  movieId String
+  movie   Movie  @relation(fields: [movieId], references: [id], onDelete: Cascade)
+
+  parentId String?
+  parent   Comment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  Comment[] @relation("Replies")
+
+  likes CommentLike[]
+
+  editedAt  DateTime? // set when the author changes the text (shows an "edited" label)
+  deletedAt DateTime? // deleted, but kept as "[deleted]" because it has replies
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([movieId, parentId, createdAt]) // a movie's top-level comments, newest first
+  @@index([parentId, createdAt]) // a comment's replies, oldest first
+}
+
+// One user liking one comment. The pair is the primary key, so liking twice is impossible.
+model CommentLike {
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  commentId String
+  comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@id([userId, commentId])
+  @@index([commentId]) // fast like counts
 }

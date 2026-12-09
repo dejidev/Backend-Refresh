@@ -17,10 +17,10 @@ A platform where people **discover movies, watch trailers, see what's trending, 
 | Browse movies | Search, filter, movie pages with poster, overview, cast, genres | ✅ |
 | Trailers | Trailer player on the movie page | ✅ |
 | Where to watch | Netflix, Prime, Showmax, … for the user's country | ✅ |
-| Watched / recommend / watchlist | Mark as watched, 👍 / 👎, save for later | 🚧 Phase 4 |
-| Trending | *Trending worldwide* (TMDB) and *Trending here* (our users this week) | 🚧 Phase 5 |
-| Discussion | Comments, one level of replies, likes, spoiler tag | 🚧 Phase 6 |
-| Admin | Manage users and roles, remove comments | ✅ users · 🚧 comments |
+| Watched / recommend / watchlist | Mark as watched, 👍 / 👎, save for later | ✅ |
+| Trending | *Trending worldwide* (TMDB) and *Trending here* (our users this week) | ✅ |
+| Discussion | Comments, one level of replies, likes, spoiler tag | ✅ |
+| Admin | Manage users and roles, remove comments | ✅ |
 
 ### Rules everyone must follow
 - **Anyone** can browse movies, trailers, trending and comments.
@@ -37,16 +37,16 @@ Hosting or streaming movies, private messages, real-time chat, payments.
 
 | Page | Route (suggested) | Uses | Status |
 | ---- | ----------------- | ---- | ------ |
-| Home | `/` | Popular ✅, Trending worldwide 🚧, Trending here 🚧 | partly ✅ |
+| Home | `/` | Trending here, Trending worldwide, Most recommended, Popular | ✅ |
 | Browse / search | `/movies?search=&genre=&year=&sort=&page=` | `GET /movies`, `GET /movies/genres` | ✅ |
-| Movie page | `/movies/:id` | Details, trailer, cast, where to watch ✅ · counts, my actions, comments 🚧 | partly ✅ |
+| Movie page | `/movies/:id` | Details, trailer, cast, where to watch, counts, my actions, comments | ✅ |
 | Register | `/register` | `POST /auth/register` | ✅ |
 | Log in | `/login` | `POST /auth/login` | ✅ |
 | **Verify email** | `/verify-email/:token` | `GET /auth/verify-email/:token` | ✅ **required: emails link here** |
 | Forgot password | `/forgot-password` | `POST /auth/forgot-password` | ✅ |
 | **Reset password** | `/reset-password/:token` | `POST /auth/reset-password/:token` | ✅ **required: emails link here** |
 | My account | `/account` | `GET /auth/me`, change password, resend verification | ✅ |
-| My watchlist / watched | `/me/watchlist`, `/me/watched` | 🚧 Phase 4 | 🚧 |
+| My watchlist / watched | `/me/watchlist`, `/me/watched` | `GET /me/watchlist`, `GET /me/watched` | ✅ |
 | Admin: users | `/admin/users` | `/users` endpoints | ✅ |
 
 > The two **bold** pages must exist with exactly those paths: the backend emails links to `CLIENT_URL/verify-email/<token>` and `CLIENT_URL/reset-password/<token>`. Set `CLIENT_URL` in the backend `.env` to the frontend's address (for example `http://localhost:3000`).
@@ -55,6 +55,8 @@ Hosting or streaming movies, private messages, real-time chat, payments.
 - Show a **"Please verify your email"** banner when `user.isEmailVerified` is `false`, with a "Resend email" button.
 - Hide the **Admin** menu unless `user.role === "ADMIN"`. The backend enforces this anyway; the frontend check is just for looks.
 - Hide spoiler comments behind a "Show spoiler" click.
+- Show "(edited)" when `comment.edited` is `true`, and "[deleted]" when `comment.deleted` is `true`.
+- Show **Edit** only on your own comments (`comment.author.id === user.id`). Show **Delete** on your own comments, and on every comment for admins.
 
 ---
 
@@ -143,7 +145,7 @@ Validation errors (`400`) also list each bad field. Show these next to the match
 ```
 `role` is `"USER"` or `"ADMIN"`. `name` can be `null`.
 
-### Movie ✅ (except `stats` and `me` 🚧 Phase 4)
+### Movie ✅
 ```json
 {
   "id": "uuid",
@@ -158,10 +160,11 @@ Validation errors (`400`) also list each bad field. Show these next to the match
   "tmdbRating": 8.4,
   "tmdbVoteCount": 38000,
   "trailer": { "site": "YouTube", "key": "YoHD9XEInc0" },
-  "stats": { "watched": 120, "thumbsUp": 95, "thumbsDown": 6, "comments": 14 },
+  "stats": { "watched": 120, "thumbsUp": 95, "thumbsDown": 6, "inWatchlists": 40, "comments": 18 },
   "me": { "watched": true, "recommend": "UP", "inWatchlist": false }
 }
 ```
+- `stats` and `me` are only on **`GET /movies/:id`** (not in lists). `stats.comments` counts comments and replies.
 - `me` is only present when logged in. `recommend` is `"UP"`, `"DOWN"` or `null`.
 - `trailer` can be `null`. In **lists** (search, popular, browse) `trailer` and `runtime` are usually `null`; they're filled in once the movie is opened with `GET /movies/:id`.
 - `releaseDate`, `overview`, `posterPath`, `backdropPath`, `runtime`, `tmdbRating` can all be `null`.
@@ -173,22 +176,29 @@ https://image.tmdb.org/t/p/w1280{backdropPath}    → background
 ```
 **Trailer:** embed `https://www.youtube.com/embed/{trailer.key}`.
 
-### Comment 🚧
+### Comment ✅
 ```json
 {
   "id": "uuid",
+  "movieId": "uuid",
+  "parentId": null,
   "text": "That ending!",
   "isSpoiler": true,
+  "deleted": false,
   "author": { "id": "uuid", "name": "Ada Lovelace" },
   "likes": 12,
   "likedByMe": false,
   "replyCount": 3,
-  "parentId": null,
-  "createdAt": "…",
-  "updatedAt": "…"
+  "edited": false,
+  "createdAt": "2026-12-09T18:00:00.000Z",
+  "updatedAt": "2026-12-09T18:00:00.000Z"
 }
 ```
-Replies have `parentId` set to the comment they reply to. Replies can't have replies (one level only).
+- **Replies** have `parentId` set to the top-level comment they belong to. Replies are one level deep: replying to a reply puts yours in the same thread (its `parentId` becomes the thread's top comment). Show a "Reply" button on replies too.
+- `likedByMe` is only ever `true` when logged in.
+- `author.name` can be `null` (name is optional at sign-up). Show something like "Anonymous".
+- **Deleted comments:** a comment that has replies is kept so the thread still makes sense, with `deleted: true`, `text: null`, `author: null`, `likes: 0`. Show it as "[deleted]". Once its last reply is gone, it disappears completely. A comment without replies is removed straight away.
+- `edited` is `true` once the author changed the **text** (changing only the spoiler flag doesn't count).
 
 ### Paginated lists
 Lists return a `pagination` object:
@@ -241,7 +251,7 @@ Everywhere below, `:id` can be **our id** (UUID) **or a TMDB id** (e.g. `27205`)
 | GET | `/movies?search=&genre=&year=&sort=&page=` | public | `{ movies, pagination }`, 20 per page |
 | GET | `/movies/genres` | public | `{ genres: ["Action", "Adventure", …] }`, for a genre filter dropdown |
 | GET | `/movies/popular?page=1` | public | `{ movies, pagination }` |
-| GET | `/movies/:id` | public | `{ movie }`, including `trailer` |
+| GET | `/movies/:id` | public (send your login to get `me`) | `{ movie }`, including `trailer`, `stats` and `me` |
 | GET | `/movies/:id/cast` | public | `{ cast: [{ name, character, profilePath }] }`, top 10 actors |
 | GET | `/movies/:id/where-to-watch?country=NG` | public | see below |
 
@@ -276,26 +286,80 @@ Unknown genre, bad year/sort/page → `400`.
 - **Data for Nigeria is thin.** Many movies have `available: false` there. Show a message like "Not listed in Nigeria — available in 107 countries" using `availableIn`, and let the user pick another country.
 - Show "Data from JustWatch" next to this section (required, see section 6).
 
-### My activity 🚧 (Phase 4)
+### My activity ✅
 
 | Method | Path | Access | Body | Returns |
 | ------ | ---- | ------ | ---- | ------- |
-| PUT | `/movies/:id/me` | ✅✉️ | any of `{ watched, recommend, inWatchlist }` | `{ me, stats }` |
-| GET | `/me/watchlist?page=` | 🔒 | – | `{ movies, pagination }` |
-| GET | `/me/watched?page=` | 🔒 | – | `{ movies, pagination }` |
+| PUT | `/movies/:id/me` | ✅✉️ | any of `{ watched: bool, recommend: "UP" \| "DOWN" \| null, inWatchlist: bool }` | `{ me, stats }` |
+| GET | `/me/watchlist?page=1&limit=20` | 🔒 | – | `{ movies, pagination }`, most recently added first |
+| GET | `/me/watched?page=1&limit=20` | 🔒 | – | `{ movies, pagination }`, most recently watched first |
 
-### Trending 🚧 (Phase 5)
+Each movie in `/me/...` lists includes its `me`. `limit` is 1–50.
+
+**Send only what changed.** Examples:
+
+| Button | Body |
+| ------ | ---- |
+| ➕ Add to watchlist | `{ "inWatchlist": true }` |
+| ➖ Remove from watchlist | `{ "inWatchlist": false }` |
+| ✔️ Mark watched | `{ "watched": true }` |
+| 👍 / 👎 | `{ "recommend": "UP" }` / `{ "recommend": "DOWN" }` |
+| Remove my 👍 | `{ "recommend": null }` |
+
+**Rules the server applies** (update your UI from the returned `me`):
+- A 👍 or 👎 also marks the movie as **watched**.
+- Un-marking watched (`{ "watched": false }`) also removes your 👍/👎.
+- Marking as watched **removes it from your watchlist** (unless you also send `inWatchlist`).
+- `{ "watched": false, "recommend": "UP" }` → `400`.
+- Unverified users get `403` with a message telling them to verify their email. Show the "verify your email" banner.
+
+The response's `stats` are the movie's new totals, so you can update the counts right away.
+
+### Trending ✅
 
 | Method | Path | Access | Returns |
 | ------ | ---- | ------ | ------- |
-| GET | `/trending/worldwide` | public | `{ movies }` (from TMDB, this week) |
-| GET | `/trending/here` | public | `{ movies }` (our users' activity this week) |
-| GET | `/movies/most-recommended` | public | `{ movies }` |
+| GET | `/trending/worldwide?window=week&page=1` | public | `{ window, movies, pagination }`. TMDB's trending; `window` = `day` or `week` (default) |
+| GET | `/trending/here?days=7&limit=20` | public | `{ days, scoring, movies }`. Our users' activity in the last `days` (1–30) |
+| GET | `/movies/most-recommended?minVotes=3&limit=20` | public | `{ minVotes, movies }`. Highest 👍 rate among our users |
 
-### Discussion 🚧 (Phase 6)
+**Trending here.** Each movie gets a `trending` object:
+```json
+{ "...movie fields": "…", "trending": { "score": 24, "watched": 4, "thumbsUp": 4, "thumbsDown": 0, "watchlisted": 0, "comments": 2 } }
+```
+Score = 👍 × 3 + watched × 2 + comment × 2 + 👎 × 1 + added to watchlist × 1 (returned as `scoring`). Ties go to the movie with more 👍. Deleted comments don't count.
+- Returns an **empty list** when nobody has done anything recently. Show *Trending worldwide* instead, or hide the section.
+- Updates every 5 minutes (cached).
+
+**Most recommended.** Each movie gets a `recommendation` object:
+```json
+{ "...movie fields": "…", "recommendation": { "thumbsUp": 95, "thumbsDown": 5, "percent": 95 } }
+```
+- Only movies with at least `minVotes` 👍/👎 (default 3), so one lucky 👍 doesn't top the chart.
+- Ranked fairly: 95 👍 out of 100 beats 1 out of 1, even though 100% > 95%. Show `percent` and the vote count, e.g. "95% recommend · 100 votes".
+
+### Discussion ✅
 
 | Method | Path | Access | Body | Returns |
 | ------ | ---- | ------ | ---- | ------- |
+| GET | `/movies/:id/comments?sort=newest|top&page=1&limit=20` | public | – | `{ comments, pagination }`: top-level comments only |
+| POST | `/movies/:id/comments` | ✅✉️ | `{ text, isSpoiler?, parentId? }` | `201 { comment }` |
+| GET | `/comments/:id` | public | – | `{ comment }` (e.g. for a shared link) |
+| GET | `/comments/:id/replies?page=1&limit=20` | public | – | `{ comments, pagination }`: oldest first |
+| PATCH | `/comments/:id` | ✅✉️ (author only) | `{ text?, isSpoiler? }` | `{ comment }` |
+| DELETE | `/comments/:id` | 🔒 (author or 🛡️) | – | `{ message }` |
+| POST | `/comments/:id/like` | ✅✉️ | – | `{ likes, likedByMe: true }` |
+| DELETE | `/comments/:id/like` | ✅✉️ | – | `{ likes, likedByMe: false }` |
+
+- **Loading a movie's discussion:** get the top-level comments, then for each comment with `replyCount > 0` show a "View N replies" button that calls `/comments/:id/replies`.
+- `sort=top` = most liked first. `newest` is the default. `limit` is at most 50.
+- `text` is 1–2000 characters (spaces at the ends are trimmed). `isSpoiler` defaults to `false`. Send `parentId` to reply.
+- **Posting too fast:** at most 5 comments/replies per minute per account. More returns `429 { message }`.
+- Liking and unliking are safe to repeat (liking twice still means one like). You can like your own comment.
+- Admins can delete any comment but **can't edit** other people's words.
+- Errors: `404` comment or movie not found (or already deleted), `403` not yours / email not verified, `400` replying in a deleted thread or invalid text.
+
+------ | ---- | ------ | ---- | ------- |
 | GET | `/movies/:id/comments?sort=newest\|top&page=` | public | – | `{ comments, pagination }` (top-level only) |
 | GET | `/comments/:id/replies?page=` | public | – | `{ comments, pagination }` |
 | POST | `/movies/:id/comments` | ✅✉️ | `{ text, isSpoiler?, parentId? }` | `201 { comment }` |

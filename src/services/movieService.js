@@ -58,6 +58,23 @@ const saveListResults = async (results) => {
   );
 };
 
+// Finds a movie by URL id (our UUID or a TMDB id). A TMDB id we haven't saved yet
+// is fetched from TMDB and saved. Returns null if the movie doesn't exist.
+const findOrCreateMovie = async (rawId) => {
+  const parsed = parseMovieId(rawId);
+  if (!parsed) return null;
+
+  const movie = await prisma.movie.findUnique({ where: parsed });
+  if (movie || parsed.id) return movie; // found, or an unknown UUID
+
+  try {
+    return await saveFromTmdb(parsed.tmdbId);
+  } catch (error) {
+    if (error.status === 404) return null; // TMDB doesn't know it either
+    throw error; // TMDB down etc.
+  }
+};
+
 // Finds the TMDB id for a URL id, without calling TMDB.
 // Our UUID -> look it up; a TMDB number -> use it directly. Returns null if unknown.
 const resolveTmdbId = async (rawId) => {
@@ -69,4 +86,4 @@ const resolveTmdbId = async (rawId) => {
   return movie?.tmdbId ?? null;
 };
 
-export { parseMovieId, saveFromTmdb, saveListResults, resolveTmdbId };
+export { parseMovieId, saveFromTmdb, saveListResults, findOrCreateMovie, resolveTmdbId };

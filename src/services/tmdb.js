@@ -79,6 +79,9 @@ const discoverTmdbMovies = ({ genreId, year, sort = 'popular', page = 1 }) =>
     page,
   });
 
+// TMDB's trending movies. window = 'day' | 'week'
+const fetchTmdbTrending = (window = 'week', page = 1) => tmdbRequest(`/trending/movie/${window}`, { page });
+
 // Where a movie can be watched, per country (data from JustWatch)
 const fetchWatchProviders = (tmdbId) => tmdbRequest(`/movie/${tmdbId}/watch/providers`);
 
@@ -143,6 +146,7 @@ export {
   fetchTmdbMovieList,
   searchTmdbMovies,
   discoverTmdbMovies,
+  fetchTmdbTrending,
   fetchWatchProviders,
   fetchCredits,
   pickTrailerKey,

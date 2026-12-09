@@ -1,4 +1,3 @@
-import { prisma } from '../config/db.js';
 import {
   discoverTmdbMovies,
   fetchCredits,
@@ -7,7 +6,8 @@ import {
   getGenreMap,
   searchTmdbMovies,
 } from '../services/tmdb.js';
-import { parseMovieId, resolveTmdbId, saveFromTmdb, saveListResults } from '../services/movieService.js';
+import { findOrCreateMovie, resolveTmdbId, saveFromTmdb, saveListResults } from '../services/movieService.js';
+import { getMovieStats, getMyStatus } from '../services/userMovieService.js';
 import { createCache } from '../utils/memoryCache.js';
 
 const HOUR = 60 * 60 * 1000;
@@ -55,31 +55,17 @@ const toPagination = (page, tmdbList) => ({
 const needsRefresh = (movie) =>
   !movie.detailsFetchedAt || Date.now() - movie.detailsFetchedAt.getTime() > REFRESH_AFTER_MS;
 
-// GET /movies/:id
+// GET /movies/:id   (login optional)
 // :id is either our UUID or a TMDB id (a number like 27205).
 // The first time a TMDB movie is requested, we fetch it from TMDB and save it (cache).
+// Includes stats (how many watched / 👍 / 👎), and "me" when logged in.
 const getMovie = async (req, res) => {
-  const parsed = parseMovieId(req.params.id);
-  if (!parsed) {
+  let movie = await findOrCreateMovie(req.params.id);
+  if (!movie) {
     return res.status(404).json({ message: 'Movie not found' });
   }
 
-  let movie = await prisma.movie.findUnique({ where: parsed });
-
-  if (!movie) {
-    if (parsed.id) {
-      return res.status(404).json({ message: 'Movie not found' }); // our UUID, but no such movie
-    }
-    // A TMDB id we haven't saved yet: get it from TMDB and save it
-    try {
-      movie = await saveFromTmdb(parsed.tmdbId);
-    } catch (error) {
-      if (error.status === 404) {
-        return res.status(404).json({ message: 'Movie not found' });
-      }
-      throw error; // TMDB down etc. -> error handler (502)
-    }
-  } else if (needsRefresh(movie)) {
+  if (needsRefresh(movie)) {
     try {
       movie = await saveFromTmdb(movie.tmdbId);
     } catch (error) {
@@ -88,7 +74,12 @@ const getMovie = async (req, res) => {
     }
   }
 
-  res.json({ movie: toPublicMovie(movie) });
+  const [stats, me] = await Promise.all([
+    getMovieStats(movie.id),
+    req.user ? getMyStatus(req.user.id, movie.id) : undefined,
+  ]);
+
+  res.json({ movie: { ...toPublicMovie(movie), stats, ...(me && { me }) } });
 };
 
 // GET /movies/popular?page=1

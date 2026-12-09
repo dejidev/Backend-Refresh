@@ -1,9 +1,9 @@
 import { prisma } from '../config/db.js';
 import { COOKIE_NAME, verifyToken } from '../utils/token.js';
 
-// Requires a valid JWT (Authorization: Bearer <token> or the httpOnly cookie).
-// Attaches the user (without password fields) to req.user.
-const protect = async (req, res, next) => {
+// Reads the JWT (Authorization: Bearer <token> or the httpOnly cookie) and loads the user.
+// Returns { user } on success, or { error } explaining why not.
+const authenticate = async (req) => {
   let token;
 
   const authHeader = req.headers.authorization;
@@ -14,14 +14,14 @@ const protect = async (req, res, next) => {
   }
 
   if (!token) {
-    return res.status(401).json({ message: 'Not authenticated' });
+    return { error: 'Not authenticated' };
   }
 
   let decoded;
   try {
     decoded = verifyToken(token);
   } catch {
-    return res.status(401).json({ message: 'Invalid or expired token' });
+    return { error: 'Invalid or expired token' };
   }
 
   const user = await prisma.user.findUnique({
@@ -38,16 +38,34 @@ const protect = async (req, res, next) => {
   });
 
   if (!user) {
-    return res.status(401).json({ message: 'User no longer exists' });
+    return { error: 'User no longer exists' };
   }
 
   // Reject tokens issued before the last password change/reset
   if (user.passwordChangedAt && decoded.iat * 1000 < user.passwordChangedAt.getTime()) {
-    return res.status(401).json({ message: 'Password was changed. Please log in again' });
+    return { error: 'Password was changed. Please log in again' };
   }
 
   const { passwordChangedAt, ...safeUser } = user;
-  req.user = safeUser;
+  return { user: safeUser };
+};
+
+// Requires a valid login. Attaches the user (without password fields) to req.user.
+const protect = async (req, res, next) => {
+  const { user, error } = await authenticate(req);
+  if (error) {
+    return res.status(401).json({ message: error });
+  }
+
+  req.user = user;
+  next();
+};
+
+// For public routes that show extra info when logged in (e.g. "my 👍" on a movie page).
+// Sets req.user if the visitor is logged in; never blocks the request.
+const optionalAuth = async (req, res, next) => {
+  const { user } = await authenticate(req);
+  if (user) req.user = user;
   next();
 };
 
@@ -82,4 +100,4 @@ const requireVerifiedEmail = (req, res, next) => {
   next();
 };
 
-export { protect, authorize, requireVerifiedEmail };
+export { protect, optionalAuth, authorize, requireVerifiedEmail };

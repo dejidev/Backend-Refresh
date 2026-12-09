@@ -52,7 +52,9 @@ Open http://localhost:5001. You should see `Hello World!`
 
 ## API
 
-All requests and responses use JSON. Every route starts with `/auth`.
+All requests and responses use JSON. The full list, with every response shape, is in [SCOPE.md](SCOPE.md#5-endpoints).
+
+### Accounts
 
 | What it does       | Method & URL                       | Send this                              |
 | ------------------ | ---------------------------------- | -------------------------------------- |
@@ -67,6 +69,18 @@ All requests and responses use JSON. Every route starts with `/auth`.
 | Change password 🔒 | `PATCH /auth/change-password`      | `currentPassword`, `newPassword`       |
 
 🔒 = you must be logged in.
+
+### Everything else
+
+| Area | Routes |
+| ---- | ------ |
+| Movies | `GET /movies` (search / browse), `/movies/genres`, `/movies/popular`, `/movies/:id`, `/movies/:id/cast`, `/movies/:id/where-to-watch` |
+| My movies ✅✉️ | `PUT /movies/:id/me` (watched, 👍👎, watchlist), `GET /me/watchlist`, `GET /me/watched` 🔒 |
+| Trending | `GET /trending/worldwide`, `/trending/here`, `/movies/most-recommended` |
+| Discussion | `GET`/`POST /movies/:id/comments`, `GET /comments/:id`, `/comments/:id/replies`, `PATCH`/`DELETE /comments/:id`, `POST`/`DELETE /comments/:id/like` |
+| Admin 🛡️ | `GET /users`, `GET /users/:id`, `PATCH /users/:id/role`, `DELETE /users/:id`, and deleting any comment |
+
+✅✉️ = logged in **and** email verified. 🛡️ = admins only.
 
 ### Example: register
 
@@ -170,7 +184,7 @@ router.delete('/movies/:id', protect, authorize('ADMIN'), deleteMovie);
 
 The [requestly/](requestly/) folder has every endpoint ready to import:
 
-- `Backend-Refresh.postman_collection.json`: 38 requests in 4 folders (Auth, Admin, Movies, Should fail)
+- `Backend-Refresh.postman_collection.json`: 74 requests in 7 folders (Auth, Admin, Movies, My movies, Trending, Discussion, Should fail)
 - `Backend-Refresh-Local.postman_environment.json`: the variables (`baseUrl`, `email`, `token`, …)
 
 1. In Requestly, open **API Client → Import → Postman**, and select **both** files.
@@ -297,7 +311,7 @@ router.post('/movies', protect, (req, res) => {
 
 **Rules**
 - Anyone can browse. You must be **logged in with a verified email** to recommend, comment or like.
-- Admins can hide or delete comments and manage users.
+- Admins can delete any comment and manage users.
 
 **In scope:** the API (backend) only.
 **Out of scope (for now):** hosting or streaming movies, a frontend website, private messages, real-time chat.
@@ -337,30 +351,31 @@ router.post('/movies', protect, (req, res) => {
 - [x] `GET /movies/:id/cast`: top 10 actors
 - [x] In-memory cache for TMDB lists, cast and providers
 
-### Phase 4: Watched, recommend, watchlist
+### Phase 4: Watched, recommend, watchlist ✅
 *Learn: relations between tables, unique constraints, counting*
 
-- [ ] `UserMovie` table linking a user to a movie: `watched`, `recommend` (👍 / 👎 / none), `inWatchlist`
-- [ ] `PUT /movies/:id/me`: set my watched / recommend / watchlist for a movie (verified users only)
-- [ ] `GET /me/watchlist` and `GET /me/watched`
-- [ ] Movie page shows counts: how many watched it, 👍 and 👎
+- [x] `UserMovie` table linking a user to a movie: `watched`, `recommend` (👍 / 👎 / none), `inWatchlist`
+- [x] `PUT /movies/:id/me`: set my watched / recommend / watchlist for a movie (verified users only)
+- [x] `GET /me/watchlist` and `GET /me/watched`
+- [x] Movie page shows counts (watched, 👍, 👎, in watchlists) and, when logged in, my own status
 
-### Phase 5: Trending
+### Phase 5: Trending ✅
 *Learn: aggregation queries, scoring, caching*
 
-- [ ] `GET /trending/worldwide`: from TMDB
-- [ ] `GET /trending/here`: score each movie on this week's activity (watched + 👍 + comments)
-- [ ] `GET /movies/most-recommended`: highest 👍 rate (with a minimum number of votes)
+- [x] `GET /trending/worldwide`: from TMDB (`?window=day|week`)
+- [x] `GET /trending/here`: score each movie on recent activity (👍 ×3, watched ×2, comment ×2, 👎 ×1, watchlist ×1)
+- [x] `GET /movies/most-recommended`: highest 👍 rate (Wilson score, minimum number of votes)
 
-### Phase 6: Discussion
+### Phase 6: Discussion ✅
 *Learn: nested data, ownership rules, moderation*
 
-- [ ] `Comment` table: user, movie, text, `isSpoiler`, optional `parentId` for replies (one level deep)
-- [ ] `GET /movies/:id/comments` (newest or most liked, with pages)
-- [ ] `POST /movies/:id/comments` and replies (verified users only)
-- [ ] Edit or delete **your own** comments
-- [ ] Like / unlike a comment (`CommentLike` table)
-- [ ] Admins can delete any comment
+- [x] `Comment` table: user, movie, text, `isSpoiler`, optional `parentId` for replies (one level deep)
+- [x] `GET /movies/:id/comments` (newest or most liked, with pages) and `GET /comments/:id/replies`
+- [x] `POST /movies/:id/comments` and replies (verified users only, max 5 a minute in production)
+- [x] Edit or delete **your own** comments (a comment with replies is kept as "[deleted]")
+- [x] Like / unlike a comment (`CommentLike` table)
+- [x] Admins can delete any comment
+- [x] Comments count toward "trending here", and the movie page shows a comment count
 
 ### Phase 7: Make it solid
 *Learn: testing, security, documentation*
