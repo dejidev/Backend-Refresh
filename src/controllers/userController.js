@@ -7,6 +7,7 @@ const userFields = {
   email: true,
   name: true,
   role: true,
+  isEmailVerified: true,
   createdAt: true,
   updatedAt: true,
 };

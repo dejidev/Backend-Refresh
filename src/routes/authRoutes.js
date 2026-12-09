@@ -2,6 +2,8 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import {
   register,
+  verifyEmail,
+  resendVerification,
   login,
   logout,
   getMe,
@@ -32,6 +34,8 @@ const authLimiter = rateLimit({
 });
 
 router.post('/register', authLimiter, validate(registerSchema), register);
+router.get('/verify-email/:token', authLimiter, verifyEmail);
+router.post('/resend-verification', authLimiter, protect, resendVerification);
 router.post('/login', authLimiter, validate(loginSchema), login);
 router.post('/logout', logout);
 router.get('/me', protect, getMe);

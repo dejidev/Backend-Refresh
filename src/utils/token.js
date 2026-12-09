@@ -33,13 +33,15 @@ const clearAuthCookie = (res) => {
   res.clearCookie(COOKIE_NAME, cookieOptions);
 };
 
-// Password reset tokens: the raw token is emailed, only its hash is stored
-const createResetToken = () => {
+// One-time tokens sent by email (password reset, email verification).
+// The raw token goes in the email link; only its hash is stored in the database,
+// so a database leak doesn't expose usable links.
+const createEmailToken = () => {
   const rawToken = crypto.randomBytes(32).toString('hex');
-  return { rawToken, hashedToken: hashResetToken(rawToken) };
+  return { rawToken, hashedToken: hashEmailToken(rawToken) };
 };
 
-const hashResetToken = (rawToken) =>
+const hashEmailToken = (rawToken) =>
   crypto.createHash('sha256').update(rawToken).digest('hex');
 
 export {
@@ -47,6 +49,6 @@ export {
   issueAuthToken,
   clearAuthCookie,
   verifyToken,
-  createResetToken,
-  hashResetToken,
+  createEmailToken,
+  hashEmailToken,
 };

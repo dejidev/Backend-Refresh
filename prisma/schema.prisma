@@ -24,6 +24,11 @@ model User {
   password  String
   role      Role     @default(USER)
 
+  // Email verification: only a SHA-256 hash of the emailed token is stored
+  isEmailVerified          Boolean   @default(false)
+  emailVerificationToken   String?   @unique
+  emailVerificationExpires DateTime?
+
   // Password reset: only a SHA-256 hash of the emailed token is stored
   passwordResetToken   String?   @unique
   passwordResetExpires DateTime?

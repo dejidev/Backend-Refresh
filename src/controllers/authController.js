@@ -3,13 +3,15 @@ import { prisma } from '../config/db.js';
 import {
   issueAuthToken,
   clearAuthCookie,
-  createResetToken,
-  hashResetToken,
+  createEmailToken,
+  hashEmailToken,
 } from '../utils/token.js';
 import { sendEmail } from '../utils/sendEmail.js';
+import { verificationEmail, passwordResetEmail } from '../utils/emailTemplates.js';
 
 const SALT_ROUNDS = 12;
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
+const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 // Used so login takes the same time whether or not the email exists
 const DUMMY_HASH = bcrypt.hashSync('timing-attack-dummy-password', SALT_ROUNDS);
@@ -20,8 +22,40 @@ const publicUser = (user) => ({
   email: user.email,
   name: user.name,
   role: user.role,
+  isEmailVerified: user.isEmailVerified,
   createdAt: user.createdAt,
 });
+
+// Base URL for links in emails: the frontend if there is one, otherwise this API
+const apiBaseUrl = (req) => `${req.protocol}://${req.get('host')}`;
+
+// Creates a fresh verification token for the user and emails the link.
+// Returns true if the email was sent, false if sending failed.
+const sendVerificationEmail = async (req, user) => {
+  const { rawToken, hashedToken } = createEmailToken();
+
+  await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      emailVerificationToken: hashedToken,
+      emailVerificationExpires: new Date(Date.now() + VERIFY_TOKEN_TTL_MS),
+    },
+  });
+
+  // With a frontend, its /verify-email page should call GET /auth/verify-email/:token.
+  // Without one, the link goes straight to the API, which verifies on click.
+  const url = process.env.CLIENT_URL
+    ? `${process.env.CLIENT_URL}/verify-email/${rawToken}`
+    : `${apiBaseUrl(req)}/auth/verify-email/${rawToken}`;
+
+  try {
+    await sendEmail({ to: user.email, ...verificationEmail({ name: user.name, url }) });
+    return true;
+  } catch (error) {
+    console.error('Failed to send verification email:', error.message);
+    return false;
+  }
+};
 
 // POST /auth/register
 const register = async (req, res) => {
@@ -38,8 +72,60 @@ const register = async (req, res) => {
     data: { name, email, password: hashedPassword },
   });
 
+  // The account is created even if the email fails; the user can ask for a new link
+  const emailSent = await sendVerificationEmail(req, user);
+
   const token = issueAuthToken(res, user.id);
-  res.status(201).json({ user: publicUser(user), token });
+  res.status(201).json({
+    message: emailSent
+      ? 'Account created. Check your email to verify your address'
+      : 'Account created, but the verification email could not be sent. Use /auth/resend-verification to try again',
+    user: publicUser(user),
+    token,
+  });
+};
+
+// GET /auth/verify-email/:token
+const verifyEmail = async (req, res) => {
+  const hashedToken = hashEmailToken(req.params.token);
+
+  const user = await prisma.user.findFirst({
+    where: {
+      emailVerificationToken: hashedToken,
+      emailVerificationExpires: { gt: new Date() },
+    },
+  });
+
+  if (!user) {
+    return res.status(400).json({
+      message: 'Verification link is invalid or has expired. Log in and request a new one',
+    });
+  }
+
+  const verifiedUser = await prisma.user.update({
+    where: { id: user.id },
+    data: {
+      isEmailVerified: true,
+      emailVerificationToken: null,
+      emailVerificationExpires: null,
+    },
+  });
+
+  res.json({ message: 'Email verified. Thank you!', user: publicUser(verifiedUser) });
+};
+
+// POST /auth/resend-verification   (logged in)
+const resendVerification = async (req, res) => {
+  if (req.user.isEmailVerified) {
+    return res.status(400).json({ message: 'Your email is already verified' });
+  }
+
+  const emailSent = await sendVerificationEmail(req, req.user);
+  if (!emailSent) {
+    return res.status(500).json({ message: 'Could not send verification email. Please try again later' });
+  }
+
+  res.json({ message: 'Verification email sent. Check your inbox' });
 };
 
 // POST /auth/login
@@ -81,7 +167,7 @@ const forgotPassword = async (req, res) => {
     return res.json(genericResponse);
   }
 
-  const { rawToken, hashedToken } = createResetToken();
+  const { rawToken, hashedToken } = createEmailToken();
 
   await prisma.user.update({
     where: { id: user.id },
@@ -91,29 +177,18 @@ const forgotPassword = async (req, res) => {
     },
   });
 
-  const baseUrl = process.env.CLIENT_URL || `${req.protocol}://${req.get('host')}`;
+  const baseUrl = process.env.CLIENT_URL || apiBaseUrl(req);
   const resetUrl = `${baseUrl}/reset-password/${rawToken}`;
 
   try {
-    await sendEmail({
-      to: user.email,
-      subject: 'Reset your password',
-      text:
-        `You requested a password reset.\n\n` +
-        `Use this link to set a new password (valid for 15 minutes):\n${resetUrl}\n\n` +
-        `If you didn't request this, you can ignore this email.`,
-      html:
-        `<p>You requested a password reset.</p>` +
-        `<p><a href="${resetUrl}">Set a new password</a> (valid for 15 minutes).</p>` +
-        `<p>If you didn't request this, you can ignore this email.</p>`,
-    });
+    await sendEmail({ to: user.email, ...passwordResetEmail({ url: resetUrl }) });
   } catch (error) {
     // Don't leave a usable token around if the email never went out
     await prisma.user.update({
       where: { id: user.id },
       data: { passwordResetToken: null, passwordResetExpires: null },
     });
-    console.error('Failed to send password reset email:', error);
+    console.error('Failed to send password reset email:', error.message);
     return res.status(500).json({ message: 'Could not send reset email. Please try again later' });
   }
 
@@ -122,7 +197,7 @@ const forgotPassword = async (req, res) => {
 
 // POST /auth/reset-password/:token
 const resetPassword = async (req, res) => {
-  const hashedToken = hashResetToken(req.params.token);
+  const hashedToken = hashEmailToken(req.params.token);
 
   const user = await prisma.user.findFirst({
     where: {
@@ -137,18 +212,20 @@ const resetPassword = async (req, res) => {
 
   const hashedPassword = await bcrypt.hash(req.body.password, SALT_ROUNDS);
 
-  await prisma.user.update({
+  const updatedUser = await prisma.user.update({
     where: { id: user.id },
     data: {
       password: hashedPassword,
       passwordResetToken: null,
       passwordResetExpires: null,
+      // Clicking a link sent to the inbox proves the user owns the address
+      isEmailVerified: true,
       passwordChangedAt: new Date(Date.now() - 1000), // 1s back so the new token below stays valid
     },
   });
 
   const token = issueAuthToken(res, user.id);
-  res.json({ message: 'Password has been reset', user: publicUser(user), token });
+  res.json({ message: 'Password has been reset', user: publicUser(updatedUser), token });
 };
 
 // PATCH /auth/change-password
@@ -177,4 +254,14 @@ const changePassword = async (req, res) => {
   res.json({ message: 'Password changed', token });
 };
 
-export { register, login, logout, getMe, forgotPassword, resetPassword, changePassword };
+export {
+  register,
+  verifyEmail,
+  resendVerification,
+  login,
+  logout,
+  getMe,
+  forgotPassword,
+  resetPassword,
+  changePassword,
+};

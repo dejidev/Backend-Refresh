@@ -53,6 +53,8 @@ All requests and responses use JSON. Every route starts with `/auth`.
 | What it does       | Method & URL                       | Send this                              |
 | ------------------ | ---------------------------------- | -------------------------------------- |
 | Create an account  | `POST /auth/register`              | `name` (optional), `email`, `password` |
+| Verify email       | `GET /auth/verify-email/:token`    | nothing (link from the email)          |
+| Resend verification email 🔒 | `POST /auth/resend-verification` | nothing                     |
 | Log in             | `POST /auth/login`                 | `email`, `password`                    |
 | Log out            | `POST /auth/logout`                | nothing                                |
 | Get my account 🔒  | `GET /auth/me`                     | nothing                                |
@@ -78,7 +80,8 @@ Response:
 
 ```json
 {
-  "user": { "id": "…", "email": "ada@example.com", "name": "Ada Lovelace" },
+  "message": "Account created. Check your email to verify your address",
+  "user": { "id": "…", "email": "ada@example.com", "name": "Ada Lovelace", "role": "USER", "isEmailVerified": false },
   "token": "eyJhbGciOi…"
 }
 ```
@@ -100,6 +103,23 @@ Response:
    Authorization: Bearer <your token>
    ```
 4. Tokens last **7 days**. Changing your password logs you out on all other devices.
+
+## How email verification works
+
+1. When you register, you get an email with a **Verify email** link. It works **once** and expires in **24 hours**.
+2. Clicking it calls `GET /auth/verify-email/<token>`, which sets `isEmailVerified` to `true`.
+3. Lost the email, or the link expired? Log in and call `POST /auth/resend-verification`. Older links stop working.
+4. Resetting your password also verifies your email, since you clicked a link sent to your inbox.
+
+Unverified users **can still log in**. To make a route need a verified email, add `requireVerifiedEmail`:
+
+```js
+import { protect, requireVerifiedEmail } from '../middleware/authMiddleware.js';
+
+router.post('/watchlist', protect, requireVerifiedEmail, addToWatchlist); // unverified → 403
+```
+
+**No email service set up?** The links are printed in the server terminal instead.
 
 ## Roles (USER and ADMIN)
 
@@ -146,14 +166,15 @@ router.delete('/movies/:id', protect, authorize('ADMIN'), deleteMovie);
 
 The [requestly/](requestly/) folder has every endpoint ready to import:
 
-- `Backend-Refresh.postman_collection.json`: 22 requests in 3 folders (Auth, Admin, Should fail)
+- `Backend-Refresh.postman_collection.json`: 27 requests in 4 folders (Auth, Admin, Movies, Should fail)
 - `Backend-Refresh-Local.postman_environment.json`: the variables (`baseUrl`, `email`, `token`, …)
 
 1. In Requestly, open **API Client → Import → Postman**, and select **both** files.
 2. Select the **Backend Refresh - Local** environment.
 3. Run **Register** first. It creates a fresh user and saves the `token` automatically.
+   To receive a real verification email, set `myEmail` to your Resend sign-up address and run **Register (my real inbox)** instead.
 4. For the **Admin** folder, run `npm run set-role -- <email> ADMIN` and put that email and password in `adminEmail` / `adminPassword`.
-5. For **Reset password**, copy the token from the reset link in the server terminal into `resetToken`.
+5. For **Verify email** and **Reset password**, copy the token from the end of the emailed link (or the one printed in the server terminal) into `verifyToken` / `resetToken`.
 
 ## Testing by hand
 
@@ -185,8 +206,14 @@ npx prisma studio --config prisma7.config.ts
 | `NODE_ENV`       | No      | `development` shows extra logs and error details |
 | `PORT`           | No      | Server port (default `5001`) |
 | `JWT_EXPIRES_IN` | No      | How long login lasts (default `7d`) |
-| `CLIENT_URL`     | No      | Your frontend URL, used in reset links |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM` | No | Email settings for sending reset links |
+| `CLIENT_URL`     | No      | Your frontend URL, used in email links |
+| `RESEND_API_KEY` | No      | Sends emails with [Resend](https://resend.com). Used first if set |
+| `EMAIL_FROM`     | No      | Sender, e.g. `Backend Refresh <onboarding@resend.dev>` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | No | Any SMTP service instead (Gmail, Brevo, Mailtrap) |
+
+With no email service set, emails are printed in the server terminal.
+
+> **Resend free plan without your own domain:** you can only send **from** `onboarding@resend.dev` **to the email you signed up to Resend with**. To email anyone, verify a domain at resend.com/domains and change `EMAIL_FROM` to use it.
 
 ---
 
@@ -209,6 +236,9 @@ Then try again. (To undo: `netsh interface ipv6 set prefixpolicy ::ffff:0:0/96 3
 
 **The first request is slow**
 Free Neon databases go to sleep when idle. The first connection wakes it up, which can take a few seconds.
+
+**"Account created, but the verification email could not be sent"**
+The server terminal shows why. With Resend's free plan, you can only email your own Resend account address (see Settings). The account still exists, so use `POST /auth/resend-verification` once email works.
 
 **"Too many attempts"**
 You hit the limit of tries per 15 minutes (10 in production, 100 in development). Wait, or restart the server to reset it.
@@ -298,7 +328,7 @@ It's a practice project, so each phase teaches one core backend skill.
 - [ ] Automated tests with Vitest + Supertest (start with auth and watchlist)
 - [ ] Security headers (`helmet`) and CORS for a future frontend
 - [ ] API documentation page (Swagger)
-- [ ] Email verification on sign-up (optional)
+- [x] Email verification on sign-up
 
 ### Phase 6: Go live
 *Learn: deployment, CI*

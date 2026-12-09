@@ -26,7 +26,15 @@ const protect = async (req, res, next) => {
 
   const user = await prisma.user.findUnique({
     where: { id: decoded.id },
-    select: { id: true, email: true, name: true, role: true, createdAt: true, passwordChangedAt: true },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      isEmailVerified: true,
+      createdAt: true,
+      passwordChangedAt: true,
+    },
   });
 
   if (!user) {
@@ -58,4 +66,20 @@ const authorize = (...allowedRoles) => (req, res, next) => {
   next();
 };
 
-export { protect, authorize };
+// Allows only users who have verified their email. Use after protect:
+//   router.post('/watchlist', protect, requireVerifiedEmail, handler)
+const requireVerifiedEmail = (req, res, next) => {
+  if (!req.user) {
+    return res.status(401).json({ message: 'Not authenticated' });
+  }
+
+  if (!req.user.isEmailVerified) {
+    return res.status(403).json({
+      message: 'Please verify your email first. Use /auth/resend-verification to get a new link',
+    });
+  }
+
+  next();
+};
+
+export { protect, authorize, requireVerifiedEmail };
