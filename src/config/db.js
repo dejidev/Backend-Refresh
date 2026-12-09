@@ -6,8 +6,12 @@ const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 
 const prisma = new PrismaClient({
     adapter,
-    log: process.env.NODE_ENV === 'development' ?
-     ['query', 'info', 'warn', 'error'] : ['error']
+    // Every SQL query is very noisy, so it's opt-in: set LOG_QUERIES=true in .env to see them
+    log: [
+      ...(process.env.LOG_QUERIES === 'true' ? ['query'] : []),
+      ...(process.env.NODE_ENV === 'development' ? ['info', 'warn'] : []),
+      'error',
+    ],
 });
 
 const connectDB = async () => {

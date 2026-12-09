@@ -815,10 +815,90 @@
     },
     {
       "name": "3. Movies",
-      "description": "Placeholder for Phase 2 of the roadmap.",
+      "description": "Movies from TMDB. Try other tmdbId values: 550 (Fight Club), 157336 (Interstellar).",
       "item": [
         {
-          "name": "List movies",
+          "name": "Popular movies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = (() => { try { return typeof pm.response.json === 'function' ? pm.response.json() : JSON.parse(pm.response.body || pm.response.text()); } catch (e) { return {}; } })();",
+                  "if (body.movies && body.movies[0]) pm.environment.set(\"movieId\", body.movies[0].id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "20 popular movies per page from TMDB, saved to our database. Saves the first one as {{movieId}}.",
+            "url": {
+              "raw": "{{baseUrl}}/movies/popular?page=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "popular"
+              ],
+              "query": [
+                {
+                  "key": "page",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get movie by TMDB id",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });",
+                  "const body = (() => { try { return typeof pm.response.json === 'function' ? pm.response.json() : JSON.parse(pm.response.body || pm.response.text()); } catch (e) { return {}; } })();",
+                  "if (body.movie) pm.environment.set(\"movieId\", body.movie.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "First request fetches the movie from TMDB and saves it; later ones come from our database. Saves our movie id as {{movieId}}.",
+            "url": {
+              "raw": "{{baseUrl}}/movies/{{tmdbId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "{{tmdbId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get movie by our id",
           "event": [
             {
               "listen": "test",
@@ -839,12 +919,296 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/movies",
+              "raw": "{{baseUrl}}/movies/{{movieId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "{{movieId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Search movies",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Searches all of TMDB by title. Add &year=2022 or &genre=Animation to narrow it down.",
+            "url": {
+              "raw": "{{baseUrl}}/movies?search=batman&page=1",
               "host": [
                 "{{baseUrl}}"
               ],
               "path": [
                 "movies"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "batman"
+                },
+                {
+                  "key": "page",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Browse: genre + year",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Without search: browse with filters. sort = popular | rating | newest.",
+            "url": {
+              "raw": "{{baseUrl}}/movies?genre=Drama&year=2020&sort=popular",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies"
+              ],
+              "query": [
+                {
+                  "key": "genre",
+                  "value": "Drama"
+                },
+                {
+                  "key": "year",
+                  "value": "2020"
+                },
+                {
+                  "key": "sort",
+                  "value": "popular"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Browse: top rated",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/movies?sort=rating",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies"
+              ],
+              "query": [
+                {
+                  "key": "sort",
+                  "value": "rating"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Genres",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/movies/genres",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "genres"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Cast",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/movies/{{tmdbId}}/cast",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "{{tmdbId}}",
+                "cast"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Where to watch (Nigeria)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "description": "Fight Club (550) has Nigerian data. Many movies do not: then available is false and availableIn lists other countries.",
+            "url": {
+              "raw": "{{baseUrl}}/movies/550/where-to-watch?country=NG",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "550",
+                "where-to-watch"
+              ],
+              "query": [
+                {
+                  "key": "country",
+                  "value": "NG"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Where to watch (US)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/movies/{{tmdbId}}/where-to-watch?country=US",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "{{tmdbId}}",
+                "where-to-watch"
+              ],
+              "query": [
+                {
+                  "key": "country",
+                  "value": "US"
+                }
               ]
             }
           },
@@ -1077,6 +1441,79 @@
                 "auth",
                 "verify-email",
                 "not-a-real-token"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Movies: unknown genre → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/movies?genre=Cartoons",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies"
+              ],
+              "query": [
+                {
+                  "key": "genre",
+                  "value": "Cartoons"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Movie: unknown id → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/movies/999999999",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "movies",
+                "999999999"
               ]
             }
           },

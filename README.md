@@ -1,6 +1,10 @@
 # Backend Refresh
 
-A simple Node.js API with user accounts. You can register, log in, log out, and reset a forgotten password.
+The API for a movie community platform: discover movies, watch trailers, see what's trending, recommend movies and discuss them. See [Project scope](#project-scope) and the [Roadmap](#roadmap).
+
+**Building the frontend?** Start with [SCOPE.md](SCOPE.md): pages, auth, every endpoint and data shapes.
+
+User accounts are done: register, log in, verify your email, reset your password, and USER / ADMIN roles.
 
 Built with **Express**, **Prisma** and **PostgreSQL**.
 
@@ -166,7 +170,7 @@ router.delete('/movies/:id', protect, authorize('ADMIN'), deleteMovie);
 
 The [requestly/](requestly/) folder has every endpoint ready to import:
 
-- `Backend-Refresh.postman_collection.json`: 27 requests in 4 folders (Auth, Admin, Movies, Should fail)
+- `Backend-Refresh.postman_collection.json`: 38 requests in 4 folders (Auth, Admin, Movies, Should fail)
 - `Backend-Refresh-Local.postman_environment.json`: the variables (`baseUrl`, `email`, `token`, …)
 
 1. In Requestly, open **API Client → Import → Postman**, and select **both** files.
@@ -204,6 +208,9 @@ npx prisma studio --config prisma7.config.ts
 | `DATABASE_URL`   | Yes     | Your PostgreSQL connection link |
 | `JWT_SECRET`     | Yes     | Secret used to sign login tokens. Keep it private |
 | `NODE_ENV`       | No      | `development` shows extra logs and error details |
+| `LOG_QUERIES`    | No      | `true` prints every database query (noisy; for debugging) |
+| `DEFAULT_COUNTRY`| No      | Country for "where to watch" when none is given (default `NG`) |
+| `TMDB_READ_TOKEN`| Yes*    | TMDB "API Read Access Token", needed for movies. Free at themoviedb.org |
 | `PORT`           | No      | Server port (default `5001`) |
 | `JWT_EXPIRES_IN` | No      | How long login lasts (default `7d`) |
 | `CLIENT_URL`     | No      | Your frontend URL, used in email links |
@@ -225,6 +232,9 @@ Your request body is empty. In Postman, use **Body → raw → JSON**. In code, 
 **"The table `public.User` does not exist"**
 The tables haven't been created yet. Run step 3 of the Quick start.
 
+**"Cannot read properties of undefined (reading 'findUnique')" after adding a model**
+Prisma 7's `migrate dev` doesn't update the Prisma client. Run `npx prisma generate --config prisma7.config.ts` after every schema change, then restart the server.
+
 **`P1001: Can't reach database server` when running `prisma migrate`**
 Your network may have broken IPv6. Open PowerShell **as Administrator** and run:
 
@@ -234,8 +244,8 @@ netsh interface ipv6 set prefixpolicy ::ffff:0:0/96 60 4
 
 Then try again. (To undo: `netsh interface ipv6 set prefixpolicy ::ffff:0:0/96 35 4`)
 
-**The first request is slow**
-Free Neon databases go to sleep when idle. The first connection wakes it up, which can take a few seconds.
+**The first request is slow, or `prisma migrate` fails with P1001 after a break**
+Free Neon databases go to sleep when idle. The first connection wakes them up, which can take a few seconds. Start the server (`npm run dev`) or open Prisma Studio to wake it, then run the migration again.
 
 **"Account created, but the verification email could not be sent"**
 The server terminal shows why. With Resend's free plan, you can only email your own Resend account address (see Settings). The account still exists, so use `POST /auth/resend-verification` once email works.
@@ -274,12 +284,25 @@ router.post('/movies', protect, (req, res) => {
 
 ## Project scope
 
-**Goal:** a **Movie Watchlist API**. People sign up, browse movies, and keep a personal list of movies they want to watch, are watching, or have finished, with their own rating.
+**Goal:** a **movie community platform**. People discover movies, watch trailers, see what's trending **on the platform**, recommend movies, and discuss them.
 
-It's a practice project, so each phase teaches one core backend skill.
+| Feature | What it means | Data comes from |
+| ------- | ------------- | --------------- |
+| **Browse movies** | Search and browse; movie page with poster, overview, cast, genres, release date | [TMDB API](https://developer.themoviedb.org), saved in our database |
+| **Trailers** | Trailer on the movie page, when one exists | TMDB (YouTube trailer IDs) |
+| **Where to watch** | Netflix, Prime, Showmax, … for your country | TMDB watch providers |
+| **Watched, recommend, watchlist** | Mark a movie as watched, give 👍 / 👎, save it for later | Our users |
+| **Trending** | *Trending worldwide* (TMDB) and *Trending here* (most watched, recommended and discussed on our platform this week) | TMDB + our users |
+| **Discussion** | Comments on each movie, replies, likes, spoiler tag, admin moderation | Our users |
+
+**Rules**
+- Anyone can browse. You must be **logged in with a verified email** to recommend, comment or like.
+- Admins can hide or delete comments and manage users.
 
 **In scope:** the API (backend) only.
-**Out of scope (for now):** a frontend website, payments, file uploads, real-time features.
+**Out of scope (for now):** hosting or streaming movies, a frontend website, private messages, real-time chat.
+
+> We never host movie files or link to unofficial copies. "Watch" buttons only point to official services or legally free sources.
 
 ---
 
@@ -288,49 +311,66 @@ It's a practice project, so each phase teaches one core backend skill.
 ### Phase 1: Accounts ✅
 *Learn: hashing passwords, tokens, middleware*
 
-- [x] Register, log in, log out
-- [x] Get my account
+- [x] Register, log in, log out, get my account
 - [x] Forgot / reset / change password
+- [x] Roles: `USER` and `ADMIN`
+- [x] Email verification
 - [x] Input checks and rate limiting
 
-### Phase 2: Movies
-*Learn: database tables, CRUD (create, read, update, delete), user roles*
+### Phase 2: Movies from TMDB ✅
+*Learn: designing tables, calling an external API, caching*
 
-- [ ] Add a `Movie` table: title, description, release year, genre, runtime, poster URL
-- [x] Add a `role` to users: `USER` or `ADMIN`
-- [ ] `GET /movies`: list all movies
-- [ ] `GET /movies/:id`: get one movie
-- [ ] `POST /movies`, `PATCH /movies/:id`, `DELETE /movies/:id`: admins only
-- [ ] A seed script that fills the database with ~20 sample movies
+- [x] Get a free TMDB API key and add `TMDB_READ_TOKEN` to `.env`
+- [x] `Movie` table: `tmdbId` (unique), title, overview, poster, backdrop, release date, runtime, genres, TMDB rating
+- [x] A small TMDB helper (`src/services/tmdb.js`) for all TMDB calls
+- [x] `GET /movies/:id`: show a movie, fetching it from TMDB and saving it the first time (`:id` = our id or a TMDB id)
+- [x] `GET /movies/popular`: popular movies from TMDB
+- [x] An import script that saves ~100 popular movies (`npm run import-movies`)
 
-### Phase 3: Search and pages
-*Learn: query parameters, filtering, pagination*
+### Phase 3: Search, trailers and where to watch ✅
+*Learn: query parameters, pagination, combining data*
 
-- [ ] Pages: `GET /movies?page=2&limit=10`
-- [ ] Search by title: `GET /movies?search=batman`
-- [ ] Filter: `GET /movies?genre=Drama&year=2020`
-- [ ] Sort: `GET /movies?sort=year`
+- [x] `GET /movies?search=…&genre=…&year=…&sort=…&page=…`: search and filter, with pages
+- [x] `GET /movies/genres`: genre names for a filter dropdown
+- [x] Trailer on `GET /movies/:id` (YouTube key from TMDB)
+- [x] `GET /movies/:id/where-to-watch?country=NG`
+- [x] `GET /movies/:id/cast`: top 10 actors
+- [x] In-memory cache for TMDB lists, cast and providers
 
-### Phase 4: Watchlist
-*Learn: relations between tables*
+### Phase 4: Watched, recommend, watchlist
+*Learn: relations between tables, unique constraints, counting*
 
-- [ ] Add a `WatchlistItem` table linking a user to a movie, with a status (`PLANNED`, `WATCHING`, `COMPLETED`), a rating (1–10) and notes
-- [ ] `GET /watchlist`: my list (filter by status)
-- [ ] `POST /watchlist`: add a movie (no duplicates)
-- [ ] `PATCH /watchlist/:id`: change status, rating or notes
-- [ ] `DELETE /watchlist/:id`: remove a movie
-- [ ] Users can only see and change their own list
-- [ ] Show each movie's average rating in `GET /movies/:id`
+- [ ] `UserMovie` table linking a user to a movie: `watched`, `recommend` (👍 / 👎 / none), `inWatchlist`
+- [ ] `PUT /movies/:id/me`: set my watched / recommend / watchlist for a movie (verified users only)
+- [ ] `GET /me/watchlist` and `GET /me/watched`
+- [ ] Movie page shows counts: how many watched it, 👍 and 👎
 
-### Phase 5: Make it solid
+### Phase 5: Trending
+*Learn: aggregation queries, scoring, caching*
+
+- [ ] `GET /trending/worldwide`: from TMDB
+- [ ] `GET /trending/here`: score each movie on this week's activity (watched + 👍 + comments)
+- [ ] `GET /movies/most-recommended`: highest 👍 rate (with a minimum number of votes)
+
+### Phase 6: Discussion
+*Learn: nested data, ownership rules, moderation*
+
+- [ ] `Comment` table: user, movie, text, `isSpoiler`, optional `parentId` for replies (one level deep)
+- [ ] `GET /movies/:id/comments` (newest or most liked, with pages)
+- [ ] `POST /movies/:id/comments` and replies (verified users only)
+- [ ] Edit or delete **your own** comments
+- [ ] Like / unlike a comment (`CommentLike` table)
+- [ ] Admins can delete any comment
+
+### Phase 7: Make it solid
 *Learn: testing, security, documentation*
 
-- [ ] Automated tests with Vitest + Supertest (start with auth and watchlist)
+- [ ] Automated tests with Vitest + Supertest
 - [ ] Security headers (`helmet`) and CORS for a future frontend
+- [ ] Cache TMDB responses so we don't hit their limits
 - [ ] API documentation page (Swagger)
-- [x] Email verification on sign-up
 
-### Phase 6: Go live
+### Phase 8: Go live
 *Learn: deployment, CI*
 
 - [ ] Deploy to Render or Railway, using Neon for the database
@@ -340,7 +380,8 @@ It's a practice project, so each phase teaches one core backend skill.
 
 ### Ideas for later
 
-- Reviews that other users can read
-- Pull movie data automatically from a public movie API
-- Follow friends and see their watchlists
+- "Because you liked X" recommendations
+- Follow other users and see their activity
+- Notifications when someone replies to you
+- Users' own movie lists ("Best Nollywood of 2026")
 - A frontend (React or Next.js) that uses this API

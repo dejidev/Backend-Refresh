@@ -18,11 +18,11 @@ enum Role {
 }
 
 model User {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  name      String?
-  password  String
-  role      Role     @default(USER)
+  id       String  @id @default(uuid())
+  email    String  @unique
+  name     String?
+  password String
+  role     Role    @default(USER)
 
   // Email verification: only a SHA-256 hash of the emailed token is stored
   isEmailVerified          Boolean   @default(false)
@@ -40,6 +40,30 @@ model User {
   updatedAt DateTime @updatedAt
 }
 
-// model Movie {
-//   id
-// }
+// A movie we've saved from TMDB. We keep our own copy so we can attach
+// our users' activity (watched, 👍/👎, comments) to it and avoid calling TMDB every time.
+model Movie {
+  id     String @id @default(uuid()) // our ID, used in our URLs: /movies/:id
+  tmdbId Int    @unique // TMDB's ID. @unique stops us saving the same movie twice
+
+  title        String
+  overview     String? // TMDB's description; some movies have none
+  posterPath   String? // e.g. "/abc.jpg"; full URL = https://image.tmdb.org/t/p/w500 + posterPath
+  backdropPath String? // wide background image, same URL pattern
+  releaseDate  DateTime? // TMDB sends "2010-07-15", or "" if unknown, so it must be optional
+  runtime      Int? // minutes. A whole number, so Int (not String) lets us sort and filter on it
+  genres       String[] // TMDB sends [{ id, name }]; we keep just the names: ["Action", "Drama"]
+
+  // TMDB's score, kept separate from our own users' 👍/👎 (Phase 4)
+  tmdbRating    Float? // TMDB's vote_average, 0–10
+  tmdbVoteCount Int? // TMDB's vote_count; a 9.0 from 3 votes means less than 8.0 from 30,000
+
+  trailerKey String? // YouTube video id; embed with https://www.youtube.com/embed/{trailerKey}
+
+  // When we last fetched FULL details (runtime, genres, trailer). Movies saved from a
+  // TMDB list don't have them yet (null), and we refresh after 7 days.
+  detailsFetchedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt // also tells us when we last refreshed it from TMDB
+}

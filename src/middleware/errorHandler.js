@@ -16,11 +16,18 @@ const errorHandler = (err, req, res, next) => {
     return res.status(409).json({ message: 'A record with that value already exists' });
   }
 
-  console.error(err);
   const status = err.status || err.statusCode || 500;
+
+  // Full details only for real server problems; a 404 is normal and just one line
+  if (status >= 500) {
+    console.error(err);
+  } else {
+    console.warn(`${status} ${req.method} ${req.originalUrl}: ${err.message}`);
+  }
+
   res.status(status).json({
     message: status === 500 ? 'Internal server error' : err.message,
-    ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
+    ...(process.env.NODE_ENV === 'development' && status >= 500 && { stack: err.stack }),
   });
 };
 
