@@ -29,7 +29,13 @@ const changePasswordSchema = z.object({
   newPassword: password,
 });
 
+// POST /auth/google: the ID token from Google's sign-in button (a long signed string)
+const googleSignInSchema = z.object({
+  credential: z.string({ message: 'credential is required' }).min(1, 'credential is required').max(4096),
+});
+
 export {
+  googleSignInSchema,
   registerSchema,
   loginSchema,
   forgotPasswordSchema,

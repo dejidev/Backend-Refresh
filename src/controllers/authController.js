@@ -8,6 +8,7 @@ import {
 } from '../utils/token.js';
 import { sendEmail } from '../utils/sendEmail.js';
 import { verificationEmail, passwordResetEmail } from '../utils/emailTemplates.js';
+import { verifyGoogleCredential } from '../services/googleAuth.js';
 
 const SALT_ROUNDS = 12;
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -24,6 +25,9 @@ const publicUser = (user) => ({
   role: user.role,
   isEmailVerified: user.isEmailVerified,
   createdAt: user.createdAt,
+  // Which ways this person can log in, so the frontend shows the right options
+  hasPassword: user.password !== null,
+  googleLinked: user.googleId !== null,
 });
 
 // Base URL for links in emails: the frontend if there is one, otherwise this API
@@ -135,12 +139,67 @@ const login = async (req, res) => {
   const user = await prisma.user.findUnique({ where: { email } });
   const passwordMatches = await bcrypt.compare(password, user?.password ?? DUMMY_HASH);
 
+  // Signed up with Google and never set a password: say so instead of "wrong password".
+  // (This doesn't reveal anything new: /register already says when an email is taken.)
+  if (user && user.password === null) {
+    return res.status(401).json({
+      message: 'This account uses Google sign-in. Sign in with Google, or use "Forgot password" to set a password',
+    });
+  }
+
   if (!user || !passwordMatches) {
     return res.status(401).json({ message: 'Invalid email or password' });
   }
 
   const token = issueAuthToken(res, user.id);
   res.json({ user: publicUser(user), token });
+};
+
+// POST /auth/google   body: { credential }   (the ID token from Google's sign-in button)
+// Signs up, links, or logs in, then answers exactly like /auth/login.
+const googleSignIn = async (req, res) => {
+  const { googleId, email, name } = await verifyGoogleCredential(req.body.credential);
+
+  // 1. Returning Google user
+  let user = await prisma.user.findUnique({ where: { googleId } });
+  let isNewUser = false;
+
+  if (!user) {
+    const existing = await prisma.user.findUnique({ where: { email } });
+
+    if (existing) {
+      // 2. Has an account with this email (signed up with a password): link Google to it.
+      // If that email was never verified, someone else may have registered it first to
+      // take over the account later. Google just proved this person owns the email, so
+      // remove the unverified account's password and log out its old sessions.
+      const takeoverRisk = !existing.isEmailVerified;
+      user = await prisma.user.update({
+        where: { id: existing.id },
+        data: {
+          googleId,
+          name: existing.name ?? name,
+          isEmailVerified: true,
+          emailVerificationToken: null,
+          emailVerificationExpires: null,
+          ...(takeoverRisk && existing.password && {
+            password: null,
+            passwordChangedAt: new Date(Date.now() - 1000),
+          }),
+        },
+      });
+    } else {
+      // 3. Brand new: no password, and already verified (Google checked the email)
+      user = await prisma.user.create({ data: { email, name, googleId, isEmailVerified: true } });
+      isNewUser = true;
+    }
+  }
+
+  const token = issueAuthToken(res, user.id);
+  res.status(isNewUser ? 201 : 200).json({
+    message: isNewUser ? 'Account created with Google' : 'Logged in with Google',
+    user: publicUser(user),
+    token,
+  });
 };
 
 // POST /auth/logout
@@ -234,6 +293,14 @@ const changePassword = async (req, res) => {
 
   const user = await prisma.user.findUnique({ where: { id: req.user.id } });
 
+  // Google-only accounts have no current password to check. They set one through
+  // "Forgot password", which proves they own the email (a stolen login token can't).
+  if (user.password === null) {
+    return res.status(400).json({
+      message: 'Your account has no password yet. Use "Forgot password" to set one',
+    });
+  }
+
   const passwordMatches = await bcrypt.compare(currentPassword, user.password);
   if (!passwordMatches) {
     return res.status(401).json({ message: 'Current password is incorrect' });
@@ -259,6 +326,7 @@ export {
   verifyEmail,
   resendVerification,
   login,
+  googleSignIn,
   logout,
   getMe,
   forgotPassword,

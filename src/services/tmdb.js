@@ -4,6 +4,7 @@
 
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const TIMEOUT_MS = 10_000;
+const MAX_RETRIES = 2; // extra tries when TMDB says "too many requests"
 
 // Error with an HTTP status, so callers can tell "movie doesn't exist" (404) from "TMDB is down"
 class TmdbError extends Error {
@@ -17,7 +18,7 @@ class TmdbError extends Error {
 // Calls any TMDB endpoint and returns the parsed JSON.
 //   tmdbRequest('/movie/27205')
 //   tmdbRequest('/movie/popular', { page: 2 })
-const tmdbRequest = async (path, params = {}) => {
+const tmdbRequest = async (path, params = {}, attempt = 0) => {
   const token = process.env.TMDB_READ_TOKEN;
   if (!token) {
     throw new TmdbError('TMDB_READ_TOKEN is not set in .env', 500);
@@ -36,6 +37,14 @@ const tmdbRequest = async (path, params = {}) => {
     });
   } catch (error) {
     throw new TmdbError(`Could not reach TMDB: ${error.message}`, 502);
+  }
+
+  // 429 = TMDB's rate limit (about 40 requests a second). Wait as long as TMDB asks
+  // (Retry-After, in seconds, capped at 5) and try again, at most twice.
+  if (response.status === 429 && attempt < MAX_RETRIES) {
+    const waitSeconds = Math.min(Number(response.headers.get('retry-after')) || 1, 5);
+    await new Promise((resolve) => setTimeout(resolve, waitSeconds * 1000));
+    return tmdbRequest(path, params, attempt + 1);
   }
 
   // fetch() does NOT throw on 404/500, so check ourselves

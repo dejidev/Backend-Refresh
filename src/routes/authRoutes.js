@@ -5,6 +5,7 @@ import {
   verifyEmail,
   resendVerification,
   login,
+  googleSignIn,
   logout,
   getMe,
   forgotPassword,
@@ -16,6 +17,7 @@ import { validate } from '../middleware/validate.js';
 import {
   registerSchema,
   loginSchema,
+  googleSignInSchema,
   forgotPasswordSchema,
   resetPasswordSchema,
   changePasswordSchema,
@@ -37,6 +39,7 @@ router.post('/register', authLimiter, validate(registerSchema), register);
 router.get('/verify-email/:token', authLimiter, verifyEmail);
 router.post('/resend-verification', authLimiter, protect, resendVerification);
 router.post('/login', authLimiter, validate(loginSchema), login);
+router.post('/google', authLimiter, validate(googleSignInSchema), googleSignIn);
 router.post('/logout', logout);
 router.get('/me', protect, getMe);
 router.post('/forgot-password', authLimiter, validate(forgotPasswordSchema), forgotPassword);

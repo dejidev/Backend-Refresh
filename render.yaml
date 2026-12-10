@@ -1,0 +1,48 @@
+# Render "Blueprint": describes how to run this API on render.com.
+# In Render: New > Blueprint > pick this repository. It reads this file, then asks
+# you for the values marked "sync: false" (your secrets). Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: backend-refresh-api
+    runtime: node
+    plan: free
+    region: ohio # same area as the Neon database (AWS us-east-2), so queries are fast
+
+    # --include=dev: the Prisma CLI is a dev dependency, and NODE_ENV=production would skip it.
+    # migrate deploy applies any new migrations before the new version starts.
+    buildCommand: >-
+      npm ci --include=dev &&
+      npx prisma generate --config prisma7.config.ts &&
+      npx prisma migrate deploy --config prisma7.config.ts
+    startCommand: npm start
+    healthCheckPath: /
+
+    # Only deploy commits whose GitHub Actions tests passed
+    autoDeployTrigger: checksPass
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "24"
+      - key: JWT_SECRET
+        generateValue: true # Render makes a long random secret (different from your local one)
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: DEFAULT_COUNTRY
+        value: NG
+      # Secrets: Render asks for these when you create the Blueprint
+      - key: DATABASE_URL
+        sync: false
+      - key: TMDB_READ_TOKEN
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false

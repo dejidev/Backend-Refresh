@@ -2,7 +2,15 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../generated/prisma/client.ts';
 
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+// The pg driver warns that sslmode=require will mean something weaker in its next version.
+// Today it means "encrypted AND the server's certificate is checked" (verify-full), so ask for
+// exactly that. Done here, not in .env, because the Prisma CLI reads the same URL.
+const connectionString = process.env.DATABASE_URL?.replace(
+  /sslmode=(prefer|require|verify-ca)\b/,
+  'sslmode=verify-full'
+);
+
+const adapter = new PrismaPg({ connectionString });
 
 const prisma = new PrismaClient({
     adapter,

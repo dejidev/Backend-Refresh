@@ -34,6 +34,8 @@ const authenticate = async (req) => {
       isEmailVerified: true,
       createdAt: true,
       passwordChangedAt: true,
+      password: true, // only to report hasPassword; removed below
+      googleId: true,
     },
   });
 
@@ -46,8 +48,8 @@ const authenticate = async (req) => {
     return { error: 'Password was changed. Please log in again' };
   }
 
-  const { passwordChangedAt, ...safeUser } = user;
-  return { user: safeUser };
+  const { passwordChangedAt, password, googleId, ...safeUser } = user;
+  return { user: { ...safeUser, hasPassword: password !== null, googleLinked: googleId !== null } };
 };
 
 // Requires a valid login. Attaches the user (without password fields) to req.user.

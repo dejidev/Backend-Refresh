@@ -40,8 +40,8 @@ Hosting or streaming movies, private messages, real-time chat, payments.
 | Home | `/` | Trending here, Trending worldwide, Most recommended, Popular | ✅ |
 | Browse / search | `/movies?search=&genre=&year=&sort=&page=` | `GET /movies`, `GET /movies/genres` | ✅ |
 | Movie page | `/movies/:id` | Details, trailer, cast, where to watch, counts, my actions, comments | ✅ |
-| Register | `/register` | `POST /auth/register` | ✅ |
-| Log in | `/login` | `POST /auth/login` | ✅ |
+| Register | `/register` | `POST /auth/register`, plus a "Continue with Google" button (`POST /auth/google`) | ✅ |
+| Log in | `/login` | `POST /auth/login`, plus a "Continue with Google" button (`POST /auth/google`) | ✅ |
 | **Verify email** | `/verify-email/:token` | `GET /auth/verify-email/:token` | ✅ **required: emails link here** |
 | Forgot password | `/forgot-password` | `POST /auth/forgot-password` | ✅ |
 | **Reset password** | `/reset-password/:token` | `POST /auth/reset-password/:token` | ✅ **required: emails link here** |
@@ -65,6 +65,7 @@ Hosting or streaming movies, private messages, real-time chat, payments.
 | | |
 | --- | --- |
 | Base URL (local) | `http://localhost:5001` |
+| Base URL (live) | `https://<service>.onrender.com` (the backend adds the real address here after deploying) |
 | Format | JSON. Send `Content-Type: application/json` on every request with a body |
 | Auth | JWT, sent as a cookie **or** a header (see below) |
 
@@ -89,7 +90,38 @@ fetch('http://localhost:5001/auth/me', {
 
 **Logging out:** call `POST /auth/logout`, and also delete the token if you stored it yourself (Option B). Tokens can't be revoked early, so a stored token keeps working until it expires.
 
-> ⚠️ **CORS is not set up yet** (Phase 7). Until it is, a frontend on a different port can't call the API from the browser. Ask for it to be added, with the frontend URL, when you start the frontend.
+### Sign in with Google ✅
+Use Google's own button (Google Identity Services). Google gives you a `credential`; send it to the API, and you get back exactly what `/auth/login` returns (`{ user, token }` and the cookie).
+
+```html
+<script src="https://accounts.google.com/gsi/client" async></script>
+<div id="g_id_onload" data-client_id="GOOGLE_CLIENT_ID" data-callback="onGoogleSignIn"></div>
+<div class="g_id_signin" data-text="continue_with"></div>
+```
+```js
+window.onGoogleSignIn = async ({ credential }) => {
+  const res = await fetch(`${API}/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ credential }),
+  });
+  const { user, token } = await res.json(); // same as login
+};
+```
+- **Client ID:** ask the backend for it. It's public and safe to put in frontend code. React users can use the `@react-oauth/google` package instead of the snippet above; its `onSuccess` gives the same `credential`.
+- **Your site's address must be added** in Google Cloud Console, under the OAuth client's *Authorized JavaScript origins* (for example `http://localhost:3000` and the live URL). Otherwise the button shows an error.
+- Google users are **already email-verified**, so skip the "Please verify your email" banner for them.
+- If someone registered with a password and later uses Google with the same email, both end up in **one account**.
+- A working example: run the backend locally and open http://localhost:5001/dev/google-login.
+
+### CORS (calling the API from a browser) ✅
+- **Local development:** any `http://localhost:<port>` frontend (Vite 5173, Next 3000, ...) can call the API, with cookies.
+- **Production:** only the websites listed in the backend's `CORS_ORIGINS` setting (or `CLIENT_URL`). Tell the backend your live URL.
+- The cookie is `SameSite=Strict`. That works when the frontend and API share a site (`localhost` to `localhost`, or `app.example.com` to `api.example.com`). If they are on completely different domains (say `my-app.vercel.app` and `my-api.onrender.com`), use **Option B** (Bearer header).
+
+### Interactive docs ✅
+Every endpoint, with example requests and responses, is at **`/docs`** (e.g. http://localhost:5001/docs). The raw OpenAPI file is at `/docs/openapi.json`, which tools like `openapi-typescript` can turn into TypeScript types.
 
 ### Errors
 
@@ -121,7 +153,12 @@ Validation errors (`400`) also list each bad field. Show these next to the match
 | 429 | Too many attempts | Show `message`, ask the user to wait |
 | 500 | Server problem | Show a generic error |
 
-**Rate limit:** register, login, verify email, resend verification, forgot password and reset password allow **10 requests per 15 minutes per IP** in production.
+**Rate limits (production):**
+- Register, login, verify email, resend verification, forgot password and reset password: **10 requests per 15 minutes per IP**.
+- Posting comments/replies: **5 per minute per account**.
+- Everything together: **1000 requests per 15 minutes per IP** (a safety net; normal use never gets close).
+
+All of them return `429 { message }`, plus a `RateLimit` header saying when you can try again.
 
 ### Input rules (match these in your forms)
 - **Email:** valid email; stored lowercase.
@@ -140,10 +177,14 @@ Validation errors (`400`) also list each bad field. Show these next to the match
   "name": "Ada Lovelace",
   "role": "USER",
   "isEmailVerified": false,
-  "createdAt": "2026-12-09T10:00:00.000Z"
+  "createdAt": "2026-12-09T10:00:00.000Z",
+  "hasPassword": true,
+  "googleLinked": false
 }
 ```
-`role` is `"USER"` or `"ADMIN"`. `name` can be `null`.
+- `role` is `"USER"` or `"ADMIN"`. `name` can be `null`.
+- `hasPassword: false` means the account only uses Google. On the account page, hide "Change password" and show "Set a password" instead, which goes to Forgot password.
+- `googleLinked` is `true` once the person has signed in with Google at least once.
 
 ### Movie ✅
 ```json
@@ -220,6 +261,7 @@ Lists return a `pagination` object:
 | GET | `/auth/verify-email/:token` | public | – | `200 { message, user }` |
 | POST | `/auth/resend-verification` | 🔒 | – | `200 { message }` |
 | POST | `/auth/login` | public | `{ email, password }` | `200 { user, token }` |
+| POST | `/auth/google` | public | `{ credential }` (from Google's button) | `201 { message, user, token }` new account, `200` existing |
 | POST | `/auth/logout` | public | – | `200 { message }` |
 | GET | `/auth/me` | 🔒 | – | `200 { user }` |
 | POST | `/auth/forgot-password` | public | `{ email }` | `200 { message }` (always the same, even if the email doesn't exist) |

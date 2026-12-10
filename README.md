@@ -18,7 +18,7 @@ Built with **Express**, **Prisma** and **PostgreSQL**.
 npm install
 ```
 
-**2. Create a `.env` file** in the project folder:
+**2. Create a `.env` file** in the project folder (copy `.env.example` and fill it in):
 
 ```env
 DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE"
@@ -44,7 +44,9 @@ npx prisma migrate dev --config prisma7.config.ts --name init
 npm run dev
 ```
 
-Open http://localhost:5001. You should see `Hello World!`
+Open http://localhost:5001. You should see `{"status":"ok"}`.
+
+**Interactive API docs:** http://localhost:5001/docs. Every endpoint is listed there, and you can try them in the browser (click **Authorize** and paste your login token).
 
 > You need **Node.js 22.18 or newer** and a PostgreSQL database. [Neon](https://neon.tech) has a free one.
 
@@ -62,6 +64,7 @@ All requests and responses use JSON. The full list, with every response shape, i
 | Verify email       | `GET /auth/verify-email/:token`    | nothing (link from the email)          |
 | Resend verification email 🔒 | `POST /auth/resend-verification` | nothing                     |
 | Log in             | `POST /auth/login`                 | `email`, `password`                    |
+| Sign in with Google | `POST /auth/google`               | `credential` (from Google's button)    |
 | Log out            | `POST /auth/logout`                | nothing                                |
 | Get my account 🔒  | `GET /auth/me`                     | nothing                                |
 | Forgot password    | `POST /auth/forgot-password`       | `email`                                |
@@ -170,6 +173,18 @@ import { protect, authorize } from '../middleware/authMiddleware.js';
 router.delete('/movies/:id', protect, authorize('ADMIN'), deleteMovie);
 ```
 
+## Sign in with Google
+
+People can sign up and log in with their Google account. It ends exactly like a normal login: same token, same cookie, same `user`.
+
+- **New people** get an account with no password, already **email-verified** (Google checked the address), so they skip the verification email.
+- **Same email as an existing account?** Google is linked to that account; it stays one account. If that account had never verified its email, its password is removed and its old sessions are logged out, because someone else may have registered the address first.
+- **Google-only users who want a password** use "Forgot password". `user.hasPassword` and `user.googleLinked` show which login methods an account has.
+
+**Setup:** in [Google Cloud Console](https://console.cloud.google.com) → APIs & Services → Credentials, create an **OAuth client ID** (Web application). Under **Authorized JavaScript origins** add `http://localhost:5001` (for the test page), your frontend (e.g. `http://localhost:3000`) and later your live URLs. Put the client ID in `GOOGLE_CLIENT_ID`. The client secret is **not** needed.
+
+**Try it:** start the server and open http://localhost:5001/dev/google-login (development only). Sign in, and you'll see the API's answer.
+
 ## How "forgot password" works
 
 1. Send your email to `/auth/forgot-password`.
@@ -193,6 +208,22 @@ The [requestly/](requestly/) folder has every endpoint ready to import:
    To receive a real verification email, set `myEmail` to your Resend sign-up address and run **Register (my real inbox)** instead.
 4. For the **Admin** folder, run `npm run set-role -- <email> ADMIN` and put that email and password in `adminEmail` / `adminPassword`.
 5. For **Verify email** and **Reset password**, copy the token from the end of the emailed link (or the one printed in the server terminal) into `verifyToken` / `resetToken`.
+
+## Automated tests
+
+```bash
+npm test              # run everything once
+npm run test:watch    # re-run when you save a file
+npx vitest run tests/unit             # only the fast tests (no database)
+npx vitest run tests/integration/comments.test.js   # one file
+```
+
+- **`tests/unit/`**: pure logic (scoring, validation, TMDB helpers). Takes seconds; needs nothing.
+- **`tests/integration/`**: real HTTP requests to the app with [Supertest](https://github.com/ladjs/supertest), against a real database. TMDB is replaced by a fake, and emails are captured instead of sent.
+
+**Which database do tests use?** `TEST_DATABASE_URL` if you set it, otherwise `DATABASE_URL`. Tests only create users whose email starts with `vitest-` and movies with TMDB ids from 2,000,000,000 up, and delete them when they finish, so your real data is not touched. Still, the safest setup is a separate test database: in Neon, create a **branch** called `test`, copy its connection string into `TEST_DATABASE_URL`, and run `npx prisma migrate deploy --config prisma7.config.ts` against it once.
+
+Integration tests take a few minutes on a free Neon database (it is far away and every request waits for it). That's normal.
 
 ## Testing by hand
 
@@ -224,19 +255,54 @@ npx prisma studio --config prisma7.config.ts
 | `NODE_ENV`       | No      | `development` shows extra logs and error details |
 | `LOG_QUERIES`    | No      | `true` prints every database query (noisy; for debugging) |
 | `DEFAULT_COUNTRY`| No      | Country for "where to watch" when none is given (default `NG`) |
+| `GOOGLE_CLIENT_ID` | No    | Turns on "Sign in with Google" (see below). Public, not a secret |
 | `TMDB_READ_TOKEN`| Yes*    | TMDB "API Read Access Token", needed for movies. Free at themoviedb.org |
 | `PORT`           | No      | Server port (default `5001`) |
 | `JWT_EXPIRES_IN` | No      | How long login lasts (default `7d`) |
-| `CLIENT_URL`     | No      | Your frontend URL, used in email links |
+| `CLIENT_URL`     | No      | Your frontend URL, used in email links (and allowed by CORS) |
+| `CORS_ORIGINS`   | No      | Websites allowed to call the API from a browser, comma-separated: `https://my-app.com,https://www.my-app.com`. Falls back to `CLIENT_URL`. Outside production any `http://localhost` port is allowed |
+| `TEST_DATABASE_URL` | No   | Database for `npm test` (see Automated tests) |
 | `RESEND_API_KEY` | No      | Sends emails with [Resend](https://resend.com). Used first if set |
 | `EMAIL_FROM`     | No      | Sender, e.g. `Backend Refresh <onboarding@resend.dev>` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | No | Any SMTP service instead (Gmail, Brevo, Mailtrap) |
 
 With no email service set, emails are printed in the server terminal.
 
+**Check your email settings** without registering anyone: `npm run test-email` (or `npm run test-email -- someone@example.com`).
+
 > **Resend free plan without your own domain:** you can only send **from** `onboarding@resend.dev` **to the email you signed up to Resend with**. To email anyone, verify a domain at resend.com/domains and change `EMAIL_FROM` to use it.
 
 ---
+
+## Deploying (Render + Neon)
+
+The API runs on [Render](https://render.com) (free plan) and uses your [Neon](https://neon.tech) database. Everything Render needs is in [render.yaml](render.yaml).
+
+**Before you start:** push this project to GitHub, and check that the **Actions** tab shows a green tick (the tests passed).
+
+**1. A database for production.** In Neon, open your project and create a **branch** called `production` (or use the main branch and make a `dev` branch for your laptop). Copy its connection string. Keeping your laptop and the live site on different branches means testing never touches real users' data.
+
+**2. Create the service.** In Render: **New → Blueprint**, connect GitHub and pick this repository. Render reads `render.yaml` and asks for:
+
+| Setting | What to put |
+| ------- | ----------- |
+| `DATABASE_URL` | The Neon connection string from step 1 |
+| `TMDB_READ_TOKEN` | Same as in your `.env` |
+| `RESEND_API_KEY` | A Resend key (make a new one for production) |
+| `EMAIL_FROM` | `Backend Refresh <onboarding@resend.dev>`, or your own domain once verified |
+| `CLIENT_URL` | Your frontend's live URL. Leave empty until you have one: email links then open the API directly |
+| `CORS_ORIGINS` | Same as `CLIENT_URL` (add more, comma-separated). Leave empty for now |
+| `GOOGLE_CLIENT_ID` | Same as in your `.env`. Also add your live frontend URL to the OAuth client's Authorized JavaScript origins |
+
+`JWT_SECRET` is generated by Render automatically. Never reuse your local one.
+
+**3. Deploy.** Render installs packages, applies migrations (`prisma migrate deploy`) and starts the server. When it's live, open `https://<your-service>.onrender.com/docs`.
+
+**4. Make yourself admin** on the live database: in your terminal, temporarily point `DATABASE_URL` at the production branch, then run `npm run set-role -- you@example.com ADMIN`. Or run that command from Render's **Shell** tab. Optionally fill the movie list with `npm run import-movies` the same way.
+
+**After that:** every push to `master` runs the tests on GitHub, and Render deploys only when they pass (`autoDeployTrigger: checksPass`).
+
+**Free plan limits:** the server sleeps after 15 minutes without requests, and the first request afterwards takes up to a minute to wake it (Neon also sleeps). Fine for a portfolio project; a paid plan removes this.
 
 ## Common problems
 
@@ -274,14 +340,20 @@ You hit the limit of tries per 15 minutes (10 in production, 100 in development)
 ```
 src/
 ├── index.js        Starts the server
+├── app.js          Builds the app: security, CORS, routes (tests import this)
 ├── config/         Database connection
+├── docs/           API documentation (OpenAPI), shown at /docs
 ├── routes/         URLs (which function handles which URL)
 ├── controllers/    What each URL actually does
+├── services/       The rules and database/TMDB work behind the controllers
 ├── middleware/     Login check, input checking, error handling
 ├── validators/     Rules for request data
-└── utils/          Tokens and email helpers
+└── utils/          Tokens, email, cache helpers
 prisma/
 └── schema.prisma   Database tables
+tests/
+├── unit/           Fast tests of pure logic
+└── integration/    Requests to the real app and database
 ```
 
 ## Protecting your own routes
@@ -377,20 +449,20 @@ router.post('/movies', protect, (req, res) => {
 - [x] Admins can delete any comment
 - [x] Comments count toward "trending here", and the movie page shows a comment count
 
-### Phase 7: Make it solid
+### Phase 7: Make it solid ✅
 *Learn: testing, security, documentation*
 
-- [ ] Automated tests with Vitest + Supertest
-- [ ] Security headers (`helmet`) and CORS for a future frontend
-- [ ] Cache TMDB responses so we don't hit their limits
-- [ ] API documentation page (Swagger)
+- [x] Automated tests with Vitest + Supertest (`npm test`, 76 tests)
+- [x] Security headers (`helmet`), CORS for a future frontend, a general rate limit
+- [x] Cache TMDB responses so we don't hit their limits (movies saved in our database, lists cached in memory, automatic retry when TMDB says "too many requests")
+- [x] API documentation page (Swagger) at `/docs`
 
 ### Phase 8: Go live
 *Learn: deployment, CI*
 
-- [ ] Deploy to Render or Railway, using Neon for the database
-- [ ] Run `prisma migrate deploy` on each deploy
-- [ ] GitHub Actions: run tests on every push
+- [x] GitHub Actions: run all tests on every push, against a temporary PostgreSQL ([ci.yml](.github/workflows/ci.yml))
+- [x] Render Blueprint ([render.yaml](render.yaml)): builds, runs `prisma migrate deploy` on each deploy, and deploys only when tests pass
+- [ ] Create the service on Render with a production Neon branch (see **Deploying**)
 - [ ] Add the live URL to this README
 
 ### Ideas for later

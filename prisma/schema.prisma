@@ -21,8 +21,11 @@ model User {
   id       String  @id @default(uuid())
   email    String  @unique
   name     String?
-  password String
+  password String? // bcrypt hash; null for accounts that only sign in with Google
   role     Role    @default(USER)
+
+  // Google's id for this person (the "sub" in Google's token). Set once they sign in with Google.
+  googleId String? @unique
 
   // Email verification: only a SHA-256 hash of the emailed token is stored
   isEmailVerified          Boolean   @default(false)
