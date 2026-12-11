@@ -51,6 +51,19 @@ app.use(
   })
 );
 
+// CSRF guard. The login cookie is SameSite=None in production (the frontend lives on another
+// site), so a browser would also attach it to a form another website submits to us. CORS only
+// stops other sites *reading* responses, not sending requests, so refuse any request that
+// changes data and comes from a website that isn't ours or on the allowed list.
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+app.use((req, res, next) => {
+  const origin = req.get('origin');
+  if (SAFE_METHODS.has(req.method) || !origin) return next(); // no Origin = not a browser
+  const ownOrigin = `${req.protocol}://${req.get('host')}`; // e.g. the /docs page on this API
+  if (origin === ownOrigin || isAllowedOrigin(origin)) return next();
+  res.status(403).json({ message: 'Requests from this website are not allowed' });
+});
+
 // A general safety net against one IP hammering the API. Generous: a movie page alone
 // makes ~5 requests. Login/register and commenting have their own stricter limits.
 app.use(

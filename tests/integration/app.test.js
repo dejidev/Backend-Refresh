@@ -63,4 +63,16 @@ describe('app', () => {
     const res = await api().post('/auth/login').send({ email: 'a@b.co', password: 'x'.repeat(20_000) });
     expect(res.status).toBe(413);
   });
+
+  it('CSRF guard: blocks data-changing requests from other websites', async () => {
+    const body = { email: 'nobody@example.com', password: 'whatever123' };
+    const evil = await api().post('/auth/login').set('Origin', 'https://evil.example').send(body);
+    expect(evil.status).toBe(403);
+
+    // Allowed origins (localhost outside production), no Origin (curl/Postman), and reads all pass
+    const local = await api().post('/auth/login').set('Origin', 'http://localhost:3000').send(body);
+    expect(local.status).toBe(401);
+    expect((await api().post('/auth/login').send(body)).status).toBe(401);
+    expect((await api().get('/').set('Origin', 'https://evil.example')).status).toBe(200);
+  });
 });

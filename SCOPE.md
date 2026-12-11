@@ -65,7 +65,7 @@ Hosting or streaming movies, private messages, real-time chat, payments.
 | | |
 | --- | --- |
 | Base URL (local) | `http://localhost:5001` |
-| Base URL (live) | `https://<service>.onrender.com` (the backend adds the real address here after deploying) |
+| Base URL (live) | `https://backend-refresh.vercel.app` (frontend `https://movie-comm-system.vercel.app` is allowed) |
 | Format | JSON. Send `Content-Type: application/json` on every request with a body |
 | Auth | JWT, sent as a cookie **or** a header (see below) |
 
@@ -118,7 +118,7 @@ window.onGoogleSignIn = async ({ credential }) => {
 ### CORS (calling the API from a browser) ✅
 - **Local development:** any `http://localhost:<port>` frontend (Vite 5173, Next 3000, ...) can call the API, with cookies.
 - **Production:** only the websites listed in the backend's `CORS_ORIGINS` setting (or `CLIENT_URL`). Tell the backend your live URL.
-- The cookie is `SameSite=Strict`. That works when the frontend and API share a site (`localhost` to `localhost`, or `app.example.com` to `api.example.com`). If they are on completely different domains (say `my-app.vercel.app` and `my-api.onrender.com`), use **Option B** (Bearer header).
+- In production the cookie is `SameSite=None; Secure`, so it works across sites (`movie-comm-system.vercel.app` to `backend-refresh.vercel.app`). Always send requests with `credentials: 'include'` (fetch) or `withCredentials: true` (axios). POST/PATCH/DELETE from a website that is not on the allowed list get `403`. Note: some browsers (Safari, Chrome with third-party cookies blocked) may still drop cross-site cookies; if logins don't stick there, use **Option B** (Bearer header).
 
 ### Interactive docs ✅
 Every endpoint, with example requests and responses, is at **`/docs`** (e.g. http://localhost:5001/docs). The raw OpenAPI file is at `/docs/openapi.json`, which tools like `openapi-typescript` can turn into TypeScript types.

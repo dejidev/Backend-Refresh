@@ -16,10 +16,15 @@ const signToken = (userId) =>
 
 const verifyToken = (token) => jwt.verify(token, getSecret());
 
+// In production the frontend is on a different site (e.g. movie-comm-system.vercel.app vs
+// backend-refresh.vercel.app), so the cookie must be SameSite=None or the browser never sends it.
+// None requires Secure (HTTPS). The CSRF guard in app.js makes up for the looser setting.
+// Locally (http://localhost) Lax works because ports don't make a different site.
+const isProduction = process.env.NODE_ENV === 'production';
 const cookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict',
+  secure: isProduction,
+  sameSite: isProduction ? 'none' : 'lax',
 };
 
 // Signs a JWT, sets it as an httpOnly cookie, and returns it (for clients that use the Authorization header)
