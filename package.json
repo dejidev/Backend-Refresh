@@ -7,10 +7,11 @@
   "type": "module",
   "main": "src/index.js",
   "engines": {
-    "node": ">=22.18"
+    "node": "24.x"
   },
   "scripts": {
     "start": "node src/index.js",
+    "build": "prisma generate --config prisma7.config.ts",
     "dev": "nodemon src/index.js",
     "test": "vitest run",
     "test:watch": "vitest",
