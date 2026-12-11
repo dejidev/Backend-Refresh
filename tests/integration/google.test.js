@@ -122,10 +122,13 @@ describe('linking Google to an existing account', () => {
 
 describe('dev test page', () => {
   it('serves the Google button page with headers that let Google load', async () => {
+    // Don't depend on the local .env: CI has no GOOGLE_CLIENT_ID
+    vi.stubEnv('GOOGLE_CLIENT_ID', 'test-client-id.apps.googleusercontent.com');
     const res = await api().get('/dev/google-login');
     expect(res.status).toBe(200);
     expect(res.text).toContain('accounts.google.com/gsi/client');
     expect(res.headers['content-security-policy']).toContain('https://accounts.google.com/gsi/client');
     expect(res.headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
+    vi.unstubAllEnvs();
   });
 });
