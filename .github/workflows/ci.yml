@@ -46,7 +46,7 @@ jobs:
         run: npm ci
 
       - name: Generate the Prisma client
-        run: npx prisma generate --config prisma7.config.ts
+        run: npm run build
 
       - name: Create the tables
         run: npx prisma migrate deploy --config prisma7.config.ts

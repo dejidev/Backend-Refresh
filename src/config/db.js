@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
-import { PrismaClient } from '../generated/prisma/client.ts';
+import { PrismaClient } from '../generated/prisma/client.js';
 
 // The pg driver warns that sslmode=require will mean something weaker in its next version.
 // Today it means "encrypted AND the server's certificate is checked" (verify-full), so ask for
